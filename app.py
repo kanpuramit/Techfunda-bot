@@ -464,7 +464,7 @@ else:
 
             m1, m2, m3, m4 = st.columns(4)
         
-                        m1.metric("Scanned", st.session_state.total_scanned)
+            m1.metric("Scanned", st.session_state.total_scanned)
             m2.metric("Passed", len(df_f))
             m3.metric("Breakouts", int(df_f["is_fresh_bo"].sum()) if not df_f.empty else 0)
             m4.metric("Pocket Pivots", int(df_f["is_pocket_pivot"].sum()) if not df_f.empty else 0)
