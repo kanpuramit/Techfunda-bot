@@ -70,5 +70,35 @@ def run_scan():
             # Fundamentals
             info = ticker.info
             rev_g = round((info.get("revenueGrowth") or 0) * 100, 2)
-            earn_g = round((info.get
-                            
+            earn_g = round((info.get("earningsGrowth") or 0) * 100, 2)
+
+            # Apply Weekly TechnoFunda Filters
+            is_weekly_breakout = (pct_below_52w <= NEAR_52W_PCT) or (cmp > prev_52w_high)
+            is_high_weekly_vol = vol_ratio >= MIN_WEEKLY_VOL_RATIO
+            is_high_rs = rs_score >= MIN_RS_DIFF
+            is_good_funda = (rev_g >= MIN_REV_GROWTH) and (earn_g >= MIN_EARN_GROWTH)
+
+            if is_weekly_breakout and is_high_weekly_vol and is_high_rs and is_good_funda:
+                hits.append(
+                    f"• <b>{sym}</b> | ₹{cmp}\n"
+                    f"  <i>{breakout_tag}</i>\n"
+                    f"  Weekly Vol: <b>{vol_ratio}x</b> (vs 10W Avg)\n"
+                    f"  RS vs Nifty (26W): +{rs_score}% | Rev: +{rev_g}% | PAT: +{earn_g}%"
+                )
+        except Exception as e:
+            print(f"Error in {sym}: {e}")
+            continue
+
+    if hits:
+        msg = "<b>📊 Weekly TechnoFunda Breakout Alert</b>\n\n" + "\n\n".join(hits)
+    else:
+        msg = (
+            f"ℹ️ <b>Weekly TechnoFunda Scan Complete</b>\n"
+            f"Watchlist ({len(WATCHLIST)} stocks) mein abhi koi stock "
+            f"weekly breakout + {MIN_WEEKLY_VOL_RATIO}x volume + fundamental criteria match nahi hua."
+        )
+
+    send_telegram(msg)
+
+if __name__ == "__main__":
+    run_scan()
