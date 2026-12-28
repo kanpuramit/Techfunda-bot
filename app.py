@@ -17,13 +17,18 @@ min_rs_diff = st.sidebar.slider("Min RS vs Nifty 50 (26W %)", -10.0, 40.0, 5.0, 
 min_rev_growth = st.sidebar.slider("Min YoY Revenue Growth (%)", 0.0, 50.0, 10.0, 1.0)
 min_earn_growth = st.sidebar.slider("Min YoY Earnings Growth (%)", 0.0, 50.0, 10.0, 1.0)
 
+show_all_tech = st.sidebar.checkbox(
+    "Show all Technical hits (even if Rev/PAT is N/A)",
+    value=True
+)
+
 max_stocks = st.sidebar.number_input(
-    "Test limit (0 = All NSE ~2000+ stocks)",
+    "Test limit (0 = All NSE ~2600+ stocks)",
     min_value=0,
-    max_value=3000,
-    value=200,
+    max_value=3500,
+    value=0,
     step=50,
-    help="Tez test ke liye 200 rakhein, poore NSE ke liye 0 karein."
+    help="Poore NSE ke liye 0 rakhein, tez test ke liye 200 daal sakte hain."
 )
 
 @st.cache_data(ttl=86400)
@@ -112,26 +117,36 @@ if st.button("🚀 Start Scan", type="primary", use_container_width=True):
 
         progress.progress((idx + 1) / total_batches)
 
-    # Step 2: Fundamental Filter
+    # Step 2: Fundamental Filter (N/A safe - stock gayab nahi hoga)
     status.text(f"Checking Fundamentals on {len(tech_hits)} technical hits...")
     final_rows = []
     for sym, cmp, tag, vol_ratio, rs_score in tech_hits:
+        rev_g, earn_g = None, None
         try:
             info = yf.Ticker(f"{sym}.NS").info
-            rev_g = round((info.get("revenueGrowth") or 0) * 100, 2)
-            earn_g = round((info.get("earningsGrowth") or 0) * 100, 2)
-            if rev_g >= min_rev_growth and earn_g >= min_earn_growth:
-                final_rows.append({
-                    "Symbol": sym,
-                    "Price (₹)": cmp,
-                    "Status": tag,
-                    "Vol Ratio (10W)": vol_ratio,
-                    "RS vs Nifty (%)": rs_score,
-                    "Rev Growth (%)": rev_g,
-                    "PAT Growth (%)": earn_g
-                })
+            if info.get("revenueGrowth") is not None:
+                rev_g = round(info.get("revenueGrowth") * 100, 2)
+            if info.get("earningsGrowth") is not None:
+                earn_g = round(info.get("earningsGrowth") * 100, 2)
         except Exception:
-            continue
+            pass
+
+        passes_funda = (
+            (rev_g is not None and rev_g >= min_rev_growth) and
+            (earn_g is not None and earn_g >= min_earn_growth)
+        )
+
+        if passes_funda or show_all_tech:
+            final_rows.append({
+                "Symbol": sym,
+                "Price (₹)": cmp,
+                "Status": tag,
+                "Vol Ratio (10W)": vol_ratio,
+                "RS vs Nifty (%)": rs_score,
+                "Rev Growth (%)": rev_g if rev_g is not None else "N/A",
+                "PAT Growth (%)": earn_g if earn_g is not None else "N/A",
+                "Funda Match": "✅" if passes_funda else "⚠️ Check"
+            })
 
     status.empty()
     progress.empty()
@@ -139,7 +154,7 @@ if st.button("🚀 Start Scan", type="primary", use_container_width=True):
     c1, c2, c3 = st.columns(3)
     c1.metric("Stocks Scanned", len(symbols))
     c2.metric("Technical Pass", len(tech_hits))
-    c3.metric("Final Matches", len(final_rows))
+    c3.metric("Shown in Table", len(final_rows))
 
     if final_rows:
         df_res = pd.DataFrame(final_rows).sort_values("RS vs Nifty (%)", ascending=False)
@@ -155,3 +170,4 @@ if st.button("🚀 Start Scan", type="primary", use_container_width=True):
         )
     else:
         st.warning("Abhi diye gaye filters par koi stock match nahi hua. Sidebar se filters thode loose karke try karein.")
+        
