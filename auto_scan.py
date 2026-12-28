@@ -4,8 +4,8 @@ import yfinance as yf
 import pandas as pd
 
 # GitHub Secrets se credentials lega
-BOT_TOKEN = os.environ["TELEGRAM_BOT_TOKEN"]
-CHAT_ID = os.environ["TELEGRAM_CHAT_ID"]
+BOT_TOKEN = os.environ["TELEGRAM_BOT_TOKEN"].strip()
+CHAT_ID = os.environ["TELEGRAM_CHAT_ID"].strip()
 
 # Apni watchlist yahan add/remove karein (NSE Symbols bina .NS ke)
 WATCHLIST = [
@@ -24,7 +24,8 @@ MIN_EARN_GROWTH = 10.0     # YoY Earnings Growth >= 10%
 def send_telegram(message):
     url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage"
     payload = {"chat_id": CHAT_ID, "text": message, "parse_mode": "HTML"}
-    requests.post(url, json=payload, timeout=15)
+    r = requests.post(url, json=payload, timeout=15)
+    print("Telegram Status:", r.status_code, r.text)
 
 def get_nifty_26w_return():
     nifty = yf.Ticker("^NSEI").history(period="1y", interval="1wk")
@@ -69,34 +70,5 @@ def run_scan():
             # Fundamentals
             info = ticker.info
             rev_g = round((info.get("revenueGrowth") or 0) * 100, 2)
-            earn_g = round((info.get("earningsGrowth") or 0) * 100, 2)
-
-            # Apply Weekly TechnoFunda Filters
-            is_weekly_breakout = (pct_below_52w <= NEAR_52W_PCT) or (cmp > prev_52w_high)
-            is_high_weekly_vol = vol_ratio >= MIN_WEEKLY_VOL_RATIO
-            is_high_rs = rs_score >= MIN_RS_DIFF
-            is_good_funda = (rev_g >= MIN_REV_GROWTH) and (earn_g >= MIN_EARN_GROWTH)
-
-            if is_weekly_breakout and is_high_weekly_vol and is_high_rs and is_good_funda:
-                hits.append(
-                    f"• <b>{sym}</b> | ₹{cmp}\n"
-                    f"  <i>{breakout_tag}</i>\n"
-                    f"  Weekly Vol: <b>{vol_ratio}x</b> (vs 10W Avg)\n"
-                    f"  RS vs Nifty (26W): +{rs_score}% | Rev: +{rev_g}% | PAT: +{earn_g}%"
-                )
-        except Exception:
-            continue
-
-    if hits:
-        msg = "<b>📊 Weekly TechnoFunda Breakout Alert</b>\n\n" + "\n\n".join(hits)
-    else:
-        msg = (
-            f"ℹ️ <b>Weekly TechnoFunda Scan Complete</b>\n"
-            f"Watchlist ({len(WATCHLIST)} stocks) mein abhi koi stock "
-            f"weekly breakout + {MIN_WEEKLY_VOL_RATIO}x volume + fundamental criteria match nahi hua."
-        )
-
-    send_telegram(msg)
-
-if __name__ == "__main__":
-    run_scan()
+            earn_g = round((info.get
+                            
