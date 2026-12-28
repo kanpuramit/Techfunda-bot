@@ -463,5 +463,69 @@ else:
             df_f = df_f.sort_values(by=["RS (100)", "Daily Vol"], ascending=[False, False]).reset_index(drop=True)
 
             m1, m2, m3, m4 = st.columns(4)
-            m1.metric("Scanned", st.session_state.total_scanned)
-            
+        
+                        m1.metric("Scanned", st.session_state.total_scanned)
+            m2.metric("Passed", len(df_f))
+            m3.metric("Breakouts", int(df_f["is_fresh_bo"].sum()) if not df_f.empty else 0)
+            m4.metric("Pocket Pivots", int(df_f["is_pocket_pivot"].sum()) if not df_f.empty else 0)
+
+            if not df_f.empty:
+                with st.expander("📋 Copy Tickers for TradingView"):
+                    tickers_str = ", ".join([f"NSE:{s}" for s in df_f["Symbol"].tolist()])
+                    st.code(tickers_str, language="text")
+
+                view_style = st.radio("View", ["📱 Card View (Mobile)", "📊 Table View"], horizontal=True)
+
+                if view_style == "📱 Card View (Mobile)":
+                    for _, r in df_f.head(40).iterrows():
+                        badges = ""
+                        if r["is_fresh_bo"]:
+                            badges += '<span class="badge badge-bo">🔥 52W Breakout</span>'
+                        if r["is_pocket_pivot"]:
+                            badges += '<span class="badge badge-pp">⚡ Pocket Pivot</span>'
+                        if r["is_stage2"]:
+                            badges += '<span class="badge badge-s2">Stage 2</span>'
+                        if r["above_21"]:
+                            badges += '<span class="badge badge-ema">Above 21 EMA</span>'
+
+                        c_color = "#6ee7b7" if r["1D (%)"] >= 0 else "#fda4af"
+                        st.markdown(f"""
+                        <div class="stock-card">
+                            <div style="display:flex; justify-content:space-between; align-items:center;">
+                                <span style="font-size:18px; font-weight:700; color:#fff;">{r['Symbol']}</span>
+                                <span class="rs-box">RS {r['RS (100)']} ({r['RS Δ']:+d})</span>
+                            </div>
+                            <div>{badges}</div>
+                            <div style="display:flex; justify-content:space-between; margin-top:10px; font-size:13px; color:#e2e8f0;">
+                                <span>Price: <b>₹{r['Price (₹)']}</b> (<span style="color:{c_color};">{r['1D (%)']:+}%</span>)</span>
+                                <span>Vol: <b>{r['Daily Vol']}x</b></span>
+                                <span>52W: <b>-{r['pct_below_52w']}%</b></span>
+                            </div>
+                        </div>
+                        """, unsafe_allow_html=True)
+                        if st.button(f"📊 Open {r['Symbol']} Chart", key=f"btn_{r['Symbol']}", use_container_width=True):
+                            st.session_state.selected_stock = r["Symbol"]
+                            st.rerun()
+                else:
+                    show_cols = [
+                        "Symbol", "Price (₹)", "1D (%)", "RS (100)", "RS Δ",
+                        "Daily Vol", "1M (%)", "From 50MA (%)", "ATR (%)", "MA (21/50/200)"
+                    ]
+                    event = st.dataframe(
+                        df_f[show_cols],
+                        use_container_width=True,
+                        hide_index=True,
+                        on_select="rerun",
+                        selection_mode="single-row",
+                        key="pro_table"
+                    )
+                    if event and event.selection and event.selection.rows:
+                        idx = event.selection.rows[0]
+                        st.session_state.selected_stock = df_f.iloc[idx]["Symbol"]
+                        st.rerun()
+
+                csv = df_f.to_csv(index=False).encode("utf-8")
+                st.download_button("⬇️ Download CSV", csv, "technofunda_pro_scan.csv", "text/csv", use_container_width=True)
+            else:
+                st.warning("Abhi ke filters par koi stock match nahi hua. Sidebar se filters thode loose karein.")
+
