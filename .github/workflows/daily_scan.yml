@@ -1,9 +1,9 @@
 name: Daily TechnoFunda Scan
 
 on:
-push:
+  push:
   schedule:
-    - cron: '30 11 * * 1-5'   # Mon-Fri, 5:00 PM IST
+    - cron: '30 11 * * 1-5'
   workflow_dispatch:
 
 jobs:
@@ -26,3 +26,4 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: python auto_scan.py
+        
