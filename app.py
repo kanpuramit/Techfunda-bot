@@ -463,4 +463,5 @@ else:
             df_f = df_f.sort_values(by=["RS (100)", "Daily Vol"], ascending=[False, False]).reset_index(drop=True)
 
             m1, m2, m3, m4 = st.columns(4)
-            m1.metric("Scanned", st.session_stat
+            m1.metric("Scanned", st.session_state.total_scanned)
+            
