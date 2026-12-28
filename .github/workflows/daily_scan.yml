@@ -1,6 +1,7 @@
 name: Daily TechnoFunda Scan
 
 on:
+push:
   schedule:
     - cron: '30 11 * * 1-5'   # Mon-Fri, 5:00 PM IST
   workflow_dispatch:
