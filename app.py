@@ -170,9 +170,7 @@ def load_latest_scan():
             return json.load(f)
     except (OSError, ValueError):
         return None
-
-
-CHART_HTML = """
+        CHART_HTML = """
 <style>body{margin:0;background:#fff;font:12px sans-serif;color:#0f172a}
 button{padding:6px 14px;border:1px solid #cbd5e1;background:#fff;border-radius:6px}
 #bar{display:flex;gap:6px;margin-bottom:4px}#info{min-height:30px}
@@ -416,5 +414,47 @@ def render_scanner(payload):
                 st.session_state.card_limit += 40
                 st.rerun()
     else:
-        cols = ["Symbol", "Price (₹)", "1D (%)", "RS (100)", "RS Δ", "Daily Vol", "Turnover (Cr)",
-                "1M (%)", "From 50MA (%)", "ATR (%)", "MA
+        cols = [
+            "Symbol",
+            "Price (₹)",
+            "1D (%)",
+            "RS (100)",
+            "RS Δ",
+            "Daily Vol",
+            "Turnover (Cr)",
+            "1M (%)",
+            "From 50MA (%)",
+            "ATR (%)",
+            "MA (21/50/200)",
+        ]
+        event = st.dataframe(df[[c for c in cols if c in df]], use_container_width=True, hide_index=True,
+                             on_select="rerun", selection_mode="single-row", key="pro_table")
+        if event.selection.rows:
+            open_stock(df.iloc[event.selection.rows[0]]["Symbol"])
+            st.rerun()
+
+    st.download_button("⬇️ Download CSV", df.to_csv(index=False).encode("utf-8"),
+                       "technofunda_pro_scan.csv", "text/csv", use_container_width=True)
+
+
+nse_master = get_nse_master()
+s1, s2 = st.columns([4.5, 1])
+s1.selectbox("Search Stock", nse_master["LABEL"].tolist(), index=None, key="search_box",
+             on_change=open_from_search, label_visibility="collapsed",
+             placeholder="🔎 Ticker ya company name likhein...")
+s2.button("Open Chart", type="primary", use_container_width=True, on_click=open_from_search)
+
+t1, t2 = st.columns([3, 1.3])
+mode = t1.radio("Mode", ["📈 Stocks", "🧭 Sectors"], horizontal=True, label_visibility="collapsed")
+if mode == "📈 Stocks" and not st.session_state.selected_stock:
+    if t2.button("✖️ Hide Filters" if st.session_state.show_filters else "⚙️ Filters", use_container_width=True):
+        st.session_state.show_filters = not st.session_state.show_filters
+        st.rerun()
+
+if st.session_state.selected_stock:
+    render_stock_detail(st.session_state.selected_stock)
+elif mode == "🧭 Sectors":
+    render_sectors()
+else:
+    render_scanner(load_latest_scan())
+    
