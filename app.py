@@ -168,7 +168,9 @@ def load_latest_scan():
             return json.load(f)
     except (OSError, ValueError):
         return None
-        def render_stock_detail(sym):
+
+
+def render_stock_detail(sym):
     st.button("⬅️ Back to Scanner", on_click=open_stock, args=(None,))
     with st.spinner(f"{sym} chart load ho raha hai..."):
         daily, weekly = fetch_chart(sym, "1d"), fetch_chart(sym, "1wk")
