@@ -170,5 +170,15 @@ def fetch_sector_analysis():
                 "Sector": name,
                 "Level": cmp,
                 "1D (%)": r_1d,
-                "1W
+                "            rows.append({
+                "Sector": name,
+                "Level": cmp,
+                "1D (%)": r_1d,
+                "1W (%)": r_1w,
+                "1M (%)": r_1m,
+                "3M (%)": r_3m,
+                "Raw_RS": raw_rs,
+                "Trend": trend
+            })
+            
                 
