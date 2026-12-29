@@ -455,5 +455,5 @@ else:
                 st.session_state.min_1m_ret = st.slider("Min 1M Return (%)", -20.0, 50.0, float(st.session_state.min_1m_ret), 1.0)
                 st.session_state.from_50ma_range = st.slider("% From 50MA Range", -15.0, 50.0, tuple(st.session_state.from_50ma_range), 1.0)
 
-    if st.button("✅ Show matches", type="primary", use_container_width=True):
+                if st.button("✅ Show matches", type="primary", use_container_width=True):
                             
