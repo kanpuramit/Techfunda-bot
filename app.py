@@ -31,6 +31,18 @@ div[data-baseweb="select"] > div {background:#fff; color:#0f172a;}
 .badge-s2 {background:#f3e8ff; color:#7e22ce;}
 .badge-ema {background:#dcfce7; color:#15803d;}
 .rs-box {background:#0f766e; color:#fff; padding:2px 10px; border-radius:6px; font-weight:700; font-size:13px;}
+.stApp {background:linear-gradient(160deg,#eef6ff 0%,#f5f0ff 50%,#fff4ec 100%);}
+header[data-testid="stHeader"] {background:transparent;}
+h1 {color:#4338ca !important;}
+.stButton > button[kind="primary"] {background:linear-gradient(90deg,#6366f1,#0ea5e9); border:none;}
+.stDownloadButton > button {background:#ecfdf5; border-color:#a7f3d0;}
+div[data-testid="stMetric"] {border:none; box-shadow:0 3px 10px rgba(99,102,241,.12);}
+div[data-testid="stColumn"]:nth-of-type(1) div[data-testid="stMetric"] {background:#e0f2fe;}
+div[data-testid="stColumn"]:nth-of-type(2) div[data-testid="stMetric"] {background:#dcfce7;}
+div[data-testid="stColumn"]:nth-of-type(3) div[data-testid="stMetric"] {background:#ffe4e6;}
+div[data-testid="stColumn"]:nth-of-type(4) div[data-testid="stMetric"] {background:#fef3c7;}
+.stock-card {border-left:5px solid #6366f1; box-shadow:0 3px 10px rgba(15,23,42,.06);}
+.rs-box {background:linear-gradient(90deg,#6366f1,#0ea5e9);}
 </style>
 """, unsafe_allow_html=True)
 
@@ -393,7 +405,7 @@ def render_scanner(payload):
     with st.expander("📋 Copy Tickers for TradingView"):
         st.code(", ".join("NSE:" + s for s in df["Symbol"]), language="text")
 
-    if st.radio("View", ["📱 Cards", "📊 Table"], horizontal=True) == "📱 Cards":
+    if st.radio("View", ["📊 Table", "📱 Cards"], horizontal=True) == "📱 Cards":
         badges = [("is_fresh_bo", "bo", "🔥 52W Breakout"), ("is_pocket_pivot", "pp", "⚡ Pocket Pivot"),
                   ("is_stage2", "s2", "Stage 2"), ("above_21", "ema", "Above 21 EMA")]
         for _, r in df.head(st.session_state.card_limit).iterrows():
