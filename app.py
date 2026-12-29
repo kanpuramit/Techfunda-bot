@@ -206,10 +206,10 @@ def render_stock_detail(sym, scan_df=None):
         st.session_state.selected_stock = None
         st.rerun()
 
-    st.subheader(f"📊 {sym}")
-
-    # Controls: Daily/Weekly + Timeframe + MA Toggles (ScreeningMantis style)
-    c_tf1, c_tf2 = st.columns([1.2, 2])
+    # Controls: Daily/Weekly + Timeframe (ScreeningMantis / Market Strength style)
+    c_title, c_tf1, c_tf2 = st.columns([1.4, 1.3, 2])
+    with c_title:
+        st.subheader(f"📊 {sym}")
     with c_tf1:
         tf_mode = st.radio("Interval", ["Daily", "Weekly"], horizontal=True, label_visibility="collapsed")
     with c_tf2:
@@ -230,16 +230,11 @@ def render_stock_detail(sym, scan_df=None):
         st.error(f"**{sym}** ke liye NSE data nahi mila. Kripya sahi NSE symbol check karein.")
         return
 
-    # 52W High & Low (always from daily-equivalent lookback)
     lookback_52 = 252 if interval == "1d" else 52
     high_52w = float(full_df["High"].tail(lookback_52).max())
     low_52w = float(full_df["Low"].tail(lookback_52).min())
 
-    # Slice by selected range
-    if interval == "1d":
-        bars_map = {"3M": 65, "6M": 130, "12M": 252, "2Y": 504}
-    else:
-        bars_map = {"3M": 13, "6M": 26, "12M": 52, "2Y": 104}
+    bars_map = {"3M": 65, "6M": 130, "12M": 252, "2Y": 504} if interval == "1d" else {"3M": 13, "6M": 26, "12M": 52, "2Y": 104}
     chart_df = full_df.tail(bars_map[range_pick])
 
     last = full_df.iloc[-1]
@@ -250,18 +245,16 @@ def render_stock_detail(sym, scan_df=None):
     rsi_val = float(last["RSI"]) if not pd.isna(last["RSI"]) else 0.0
     rsi_ma_val = float(last["RSI_MA"]) if not pd.isna(last["RSI_MA"]) else 0.0
 
-    # Top OHLC & Status Bar (Market Strength style)
+    # Top OHLC Strip (Market Strength style)
     st.caption(
-        f"O: `{last['Open']:.2f}` • H: `{last['High']:.2f}` • L: `{last['Low']:.2f}` • C: `{cmp:.2f}` "
-        f"• **52W High:** `₹{high_52w:.2f}` ({from_high:.1f}%) • **52W Low:** `₹{low_52w:.2f}` "
+        f"**O** `{last['Open']:.2f}`  **H** `{last['High']:.2f}`  **L** `{last['Low']:.2f}`  **C** `{cmp:.2f}` (`{chg_pct:+.2f}%`)  "
+        f"• **52W H:** `₹{high_52w:.2f}` ({from_high:.1f}%)  • **52W L:** `₹{low_52w:.2f}`  "
         f"• [TradingView ↗](https://www.tradingview.com/chart/?symbol=NSE%3A{sym})"
     )
 
-    # Candlestick + MA + Volume + RSI Subplots
     fig = make_subplots(
-        rows=3, cols=1, shared_xaxes=True, vertical_spacing=0.04,
-        row_heights=[0.60, 0.18, 0.22],
-        subplot_titles=(f"{sym} ({tf_mode} • {range_pick})", "Volume (20 Avg)", "RSI (14) vs RSI MA (14)")
+        rows=3, cols=1, shared_xaxes=True, vertical_spacing=0.03,
+        row_heights=[0.60, 0.18, 0.22]
     )
 
     fig.add_trace(go.Candlestick(
@@ -274,7 +267,7 @@ def render_stock_detail(sym, scan_df=None):
         increasing_fillcolor="#22c55e",
         decreasing_line_color="#ef4444",
         decreasing_fillcolor="#ef4444",
-        name="Price"
+        name=sym
     ), row=1, col=1)
 
     if show_10:
@@ -287,29 +280,46 @@ def render_stock_detail(sym, scan_df=None):
         fig.add_trace(go.Scatter(x=chart_df.index, y=chart_df["MA200"], name="200 SMA", line=dict(color="#a855f7", width=1.8)), row=1, col=1)
 
     if show_52w:
-        fig.add_hline(y=high_52w, line_dash="dash", line_color="#38bdf8", annotation_text=f"52W High ₹{high_52w:.1f}", annotation_position="top left", row=1, col=1)
-        fig.add_hline(y=low_52w, line_dash="dot", line_color="#f43f5e", annotation_text=f"52W Low ₹{low_52w:.1f}", annotation_position="bottom left", row=1, col=1)
+        fig.add_hline(y=high_52w, line_dash="dash", line_color="#38bdf8", line_width=1, annotation_text=f"52W H ₹{high_52w:.1f}", annotation_position="top left", row=1, col=1)
+        fig.add_hline(y=low_52w, line_dash="dot", line_color="#f43f5e", line_width=1, annotation_text=f"52W L ₹{low_52w:.1f}", annotation_position="bottom left", row=1, col=1)
 
-    vol_colors = ["rgba(34,197,94,0.8)" if c >= o else "rgba(239,68,68,0.8)" for c, o in zip(chart_df["Close"], chart_df["Open"])]
+    # Current Price dashed line
+    fig.add_hline(y=cmp, line_dash="dot", line_color="#22c55e", line_width=1, row=1, col=1)
+
+    vol_colors = ["rgba(34,197,94,0.85)" if c >= o else "rgba(239,68,68,0.85)" for c, o in zip(chart_df["Close"], chart_df["Open"])]
     fig.add_trace(go.Bar(x=chart_df.index, y=chart_df["Volume"], name="Volume", marker_color=vol_colors), row=2, col=1)
     fig.add_trace(go.Scatter(x=chart_df.index, y=chart_df["VOL_MA20"], name="Vol MA20", line=dict(color="#fbbf24", width=1.2)), row=2, col=1)
 
     fig.add_trace(go.Scatter(x=chart_df.index, y=chart_df["RSI"], name="RSI(14)", line=dict(color="#38bdf8", width=1.5)), row=3, col=1)
     fig.add_trace(go.Scatter(x=chart_df.index, y=chart_df["RSI_MA"], name="RSI MA(14)", line=dict(color="#f59e0b", width=1.4)), row=3, col=1)
-    fig.add_hline(y=70, line_dash="dash", line_color="#f43f5e", row=3, col=1)
-    fig.add_hline(y=30, line_dash="dash", line_color="#22c55e", row=3, col=1)
-    fig.add_hline(y=50, line_dash="dot", line_color="#64748b", row=3, col=1)
+    fig.add_hline(y=70, line_dash="dash", line_color="#f43f5e", line_width=1, row=3, col=1)
+    fig.add_hline(y=30, line_dash="dash", line_color="#22c55e", line_width=1, row=3, col=1)
+    fig.add_hline(y=50, line_dash="dot", line_color="#64748b", line_width=1, row=3, col=1)
 
+    # NO ACCIDENTAL ZOOM + RIGHT-SIDE PRICE SCALE (TradingView / ScreeningMantis feel)
     fig.update_layout(
-        height=740,
+        height=700,
+        dragmode=False,
+        hovermode="x unified",
         xaxis_rangeslider_visible=False,
         template="plotly_dark",
-        paper_bgcolor="rgba(10, 10, 32, 0.75)",
-        plot_bgcolor="rgba(10, 10, 32, 0.75)",
-        margin=dict(l=10, r=10, t=40, b=10),
-        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1)
+        paper_bgcolor="rgba(10, 10, 28, 0.90)",
+        plot_bgcolor="rgba(10, 10, 28, 0.90)",
+        margin=dict(l=8, r=55, t=28, b=10),
+        legend=dict(orientation="h", yanchor="bottom", y=1.01, xanchor="left", x=0, font=dict(size=11)),
+        yaxis=dict(side="right", fixedrange=True, gridcolor="rgba(148,163,184,0.12)"),
+        yaxis2=dict(side="right", fixedrange=True, gridcolor="rgba(148,163,184,0.08)"),
+        yaxis3=dict(side="right", fixedrange=True, range=[0, 100], gridcolor="rgba(148,163,184,0.10)"),
+        xaxis=dict(fixedrange=True, gridcolor="rgba(148,163,184,0.08)"),
+        xaxis2=dict(fixedrange=True, gridcolor="rgba(148,163,184,0.08)"),
+        xaxis3=dict(fixedrange=True, gridcolor="rgba(148,163,184,0.08)"),
     )
-    st.plotly_chart(fig, use_container_width=True)
+
+    st.plotly_chart(
+        fig,
+        use_container_width=True,
+        config={"displayModeBar": False, "scrollZoom": False, "doubleClick": False}
+    )
 
     # Bottom Metric Strip (Market Strength style)
     m1, m2, m3, m4, m5 = st.columns(5)
@@ -325,6 +335,7 @@ def render_stock_detail(sym, scan_df=None):
         ma200_v = float(last["MA200"]) if not pd.isna(last["MA200"]) else 0.0
         m4.metric("50 SMA", f"₹{ma50_v:.1f}")
         m5.metric("200 SMA", f"₹{ma200_v:.1f}")
+
 
 
 # =========================================================
