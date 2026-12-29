@@ -170,7 +170,9 @@ def load_latest_scan():
             return json.load(f)
     except (OSError, ValueError):
         return None
-        CHART_HTML = """
+
+
+CHART_HTML = """
 <style>body{margin:0;background:#fff;font:12px sans-serif;color:#0f172a}
 button{padding:6px 14px;border:1px solid #cbd5e1;background:#fff;border-radius:6px}
 #bar{display:flex;gap:6px;margin-bottom:4px}#info{min-height:30px}
@@ -457,4 +459,3 @@ elif mode == "🧭 Sectors":
     render_sectors()
 else:
     render_scanner(load_latest_scan())
-    
