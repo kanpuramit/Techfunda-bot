@@ -15,21 +15,20 @@ st.set_page_config(page_title="TECHNO SCANNER", page_icon="📈", layout="wide")
 
 st.markdown("""
 <style>
-.stApp {background: linear-gradient(135deg,#0d0b2e 0%,#241046 42%,#3a0f2e 78%,#121b40 100%); color:#f4f3ff;}
-section[data-testid="stSidebar"] {background: linear-gradient(180deg,#110d30,#22103d 60%,#2f0e28);}
-.stButton > button[kind="primary"] {background: linear-gradient(90deg,#2563eb,#7c3aed,#e11d48); color:#fff; border:none; border-radius:10px; font-weight:700;}
-.stock-card {background: linear-gradient(145deg,rgba(23,20,62,.92),rgba(52,16,48,.85)); border:1px solid rgba(139,92,246,.45); border-radius:14px; padding:14px 16px; margin-bottom:10px;}
-.badge {display:inline-block; padding:2px 9px; border-radius:999px; font-size:11px; font-weight:600; margin:4px 6px 0 0;}
-.badge-bo {background:rgba(225,29,72,.25); color:#fda4af; border:1px solid #f43f5e;}
-.badge-pp {background:rgba(59,130,246,.25); color:#93c5fd; border:1px solid #3b82f6;}
-.badge-s2 {background:rgba(168,85,247,.25); color:#d8b4fe; border:1px solid #a855f7;}
-.badge-ema {background:rgba(16,185,129,.22); color:#6ee7b7; border:1px solid #10b981;}
-.rs-box {background:linear-gradient(90deg,#2563eb,#7c3aed); color:#fff; padding:2px 10px; border-radius:8px; font-weight:700; font-size:13px;}
-.sm-card {background:#fff; color:#111827; border-radius:14px; padding:14px 16px; margin-bottom:10px;}
-h1,h2,h3,label,p,.stCaption {color:#f4f3ff !important;}
-div[data-testid="stMetric"] {background:rgba(20,17,54,.82); border:1px solid rgba(56,189,248,.35); border-radius:12px; padding:10px 14px;}
-div[data-testid="stMetricValue"] {color:#fff !important;}
-div[data-testid="stMetricLabel"] {color:#cbd5e1 !important;}
+.stApp {background:#f6f8fb; color:#0f172a;}
+header[data-testid="stHeader"] {background:#f6f8fb;}
+h1,h2,h3,label,p,.stCaption,div[data-testid="stMetricValue"],div[data-testid="stMetricLabel"] {color:#0f172a !important;}
+.stButton > button, .stDownloadButton > button {background:#fff; color:#0f172a; border:1px solid #cbd5e1; border-radius:8px;}
+.stButton > button[kind="primary"] {background:#0f766e; border-color:#0f766e;}
+.stButton > button[kind="primary"] p {color:#fff !important;}
+div[data-baseweb="select"] > div {background:#fff; color:#0f172a;}
+.stock-card, .sm-card, div[data-testid="stMetric"] {background:#fff; color:#0f172a; border:1px solid #e2e8f0; border-radius:10px; padding:10px 14px; margin-bottom:8px;}
+.badge {display:inline-block; padding:1px 8px; border-radius:6px; font-size:11px; font-weight:600; margin:4px 6px 0 0;}
+.badge-bo {background:#ffe4e6; color:#be123c;}
+.badge-pp {background:#dbeafe; color:#1d4ed8;}
+.badge-s2 {background:#f3e8ff; color:#7e22ce;}
+.badge-ema {background:#dcfce7; color:#15803d;}
+.rs-box {background:#0f766e; color:#fff; padding:2px 10px; border-radius:6px; font-weight:700; font-size:13px;}
 </style>
 """, unsafe_allow_html=True)
 
@@ -149,6 +148,7 @@ def download_chart(symbol, interval):
     df["MA21"] = c.ewm(span=21, adjust=False).mean()
     df["MA50"] = c.rolling(50).mean()
     df["MA200"] = c.rolling(200).mean()
+    df["VOL_MA"] = df["Volume"].rolling(20).mean()
     df["RSI"] = compute_rsi(c)
     df["RSI_MA"] = df["RSI"].rolling(14).mean()
     return df
@@ -207,25 +207,32 @@ def render_stock_detail(sym):
         st.warning("Is interval ka data nahi mila.")
         return
 
-    fig = make_subplots(rows=2, cols=1, shared_xaxes=True, vertical_spacing=0.05, row_heights=[0.74, 0.26])
+    fig = make_subplots(rows=3, cols=1, shared_xaxes=True, vertical_spacing=0.02, row_heights=[0.62, 0.16, 0.22])
     fig.add_trace(go.Candlestick(x=df.index, open=df["Open"], high=df["High"], low=df["Low"], close=df["Close"],
                                  increasing_line_color="#16a34a", decreasing_line_color="#dc2626", name=sym), row=1, col=1)
     for on, (column, label, clr) in zip(shown, mas):
         if on:
             fig.add_trace(go.Scatter(x=df.index, y=df[column], name=label + unit, line=dict(color=clr, width=1.5)), row=1, col=1)
     fig.add_hline(y=cmp, line_dash="dash", line_color="#16a34a", line_width=1, row=1, col=1)
+    colors = np.where(df["Close"] >= df["Open"], "#16a34a", "#dc2626")
+    fig.add_trace(go.Bar(x=df.index, y=df["Volume"], marker_color=colors, opacity=0.55, name="Volume"), row=2, col=1)
+    fig.add_trace(go.Scatter(x=df.index, y=df["VOL_MA"], name="Vol 20 avg", line=dict(color="#475569", width=1.2)), row=2, col=1)
     for column, clr in (("RSI", "#2563eb"), ("RSI_MA", "#f59e0b")):
-        fig.add_trace(go.Scatter(x=df.index, y=df[column], name=column, line=dict(color=clr, width=1.4)), row=2, col=1)
+        fig.add_trace(go.Scatter(x=df.index, y=df[column], name=column, line=dict(color=clr, width=1.4)), row=3, col=1)
     for level in (30, 50, 70):
-        fig.add_hline(y=level, line_dash="dot", line_color="#94a3b8", line_width=1, row=2, col=1)
+        fig.add_hline(y=level, line_dash="dot", line_color="#94a3b8", line_width=1, row=3, col=1)
     fig.update_layout(height=640, dragmode="pan", hovermode="x unified", xaxis_rangeslider_visible=False,
                       template="plotly_white", paper_bgcolor="#fff", margin=dict(l=8, r=55, t=20, b=10),
                       legend=dict(orientation="h", y=1.01, yanchor="bottom"),
-                      yaxis=dict(side="right"), yaxis2=dict(side="right", range=[0, 100]))
+                      yaxis=dict(side="right"), yaxis2=dict(side="right"), yaxis3=dict(side="right", range=[0, 100]))
     if tf == "Daily":
         missing = pd.date_range(df.index[0], df.index[-1]).difference(df.index)
         fig.update_xaxes(rangebreaks=[dict(values=missing.strftime("%Y-%m-%d").tolist())])
-    st.plotly_chart(fig, use_container_width=True, config={"scrollZoom": True, "displaylogo": False})
+    last = df.iloc[-1]
+    st.caption(f"O {last['Open']:,.2f} • H {last['High']:,.2f} • L {last['Low']:,.2f} • "
+               f"C {last['Close']:,.2f} • Vol {last['Volume'] / 1e5:,.2f} L")
+    fig.update_xaxes(showspikes=True, spikemode="across", spikethickness=1, spikedash="dot")
+    st.plotly_chart(fig, use_container_width=True, theme=None, config={"scrollZoom": True, "displaylogo": False})
     st.caption(f"[Open in TradingView ↗](https://www.tradingview.com/chart/?symbol=NSE%3A{sym})")
 
 
@@ -245,7 +252,7 @@ def render_sectors():
     c3.metric("Strongest 1D", f"{sec['1D (%)'].max()}%")
     fig = go.Figure(go.Bar(x=sec["Sector"], y=sec["1M (%)"], text=sec["1M (%)"], textposition="outside",
                            marker=dict(color=sec["1M (%)"], colorscale="RdBu")))
-    fig.update_layout(title="Sector 1-Month Performance (%)", template="plotly_dark", height=380,
+    fig.update_layout(title="Sector 1-Month Performance (%)", template="plotly_white", height=380,
                       paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)")
     st.plotly_chart(fig, use_container_width=True)
     st.dataframe(sec, use_container_width=True, hide_index=True)
@@ -342,7 +349,7 @@ def render_scanner(payload):
             tags = "".join(f'<span class="badge badge-{css}">{text}</span>' for col, css, text in badges if r[col])
             if r["Daily Vol"] >= 10:
                 tags += '<span class="badge badge-bo">⚠️ Volume outlier</span>'
-            clr = "#6ee7b7" if r["1D (%)"] >= 0 else "#fda4af"
+            clr = "#15803d" if r["1D (%)"] >= 0 else "#dc2626"
             st.markdown(f"""
             <div class="stock-card">
               <b style="font-size:18px">{r['Symbol']}</b>
