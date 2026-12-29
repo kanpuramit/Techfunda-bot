@@ -8,10 +8,12 @@ import pandas as pd
 import plotly.graph_objects as go
 import requests
 import streamlit as st
+import streamlit.components.v1 as components
 import yfinance as yf
-from plotly.subplots import make_subplots
 
-st.set_page_config(page_title="TECHNO SCANNER", page_icon="📈", layout="wide")
+APP_NAME = "TECHNO SCANNER"  # naam yahan badlein
+
+st.set_page_config(page_title=APP_NAME, page_icon="📈", layout="wide")
 
 st.markdown("""
 <style>
@@ -35,9 +37,9 @@ div[data-baseweb="select"] > div {background:#fff; color:#0f172a;}
 if os.path.exists("logo.png"):
     logo_col, title_col = st.columns([1, 6])
     logo_col.image("logo.png", width=70)
-    title_col.title("TECHNO SCANNER")
+    title_col.title(APP_NAME)
 else:
-    st.title("📈 TECHNO SCANNER")
+    st.title(f"📈 {APP_NAME}")
 st.caption("All-NSE Technical Breakout • Pro Candlestick Charts • Sector Strength")
 
 SECTOR_INDICES = {
@@ -139,7 +141,7 @@ def fetch_sector_analysis():
 
 @st.cache_data(ttl=900)
 def download_chart(symbol, interval):
-    period = "2y" if interval == "1d" else "5y"
+    period = {"1d": "2y", "1wk": "5y", "1mo": "max"}[interval]
     df = yf.Ticker(f"{symbol}.NS").history(period=period, interval=interval).dropna()
     if df.empty:
         raise ValueError("no data")
@@ -170,6 +172,80 @@ def load_latest_scan():
         return None
 
 
+CHART_HTML = """
+<style>body{margin:0;background:#fff;font:12px sans-serif;color:#0f172a}
+button{padding:6px 14px;border:1px solid #cbd5e1;background:#fff;border-radius:6px}
+#bar{display:flex;gap:6px;margin-bottom:4px}#info{min-height:30px}
+#price,#rsi{touch-action:pan-y}</style>
+<div id="bar"><button id="in">＋</button><button id="out">－</button><button id="reset">Reset</button></div>
+<div id="info"></div><div id="price"></div><div id="rsi"></div>
+<script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
+<script>
+const D = __DATA__, N = D.candles.length;
+const make = (id, height) => LightweightCharts.createChart(document.getElementById(id), {
+  height, autoSize: false, width: document.body.clientWidth,
+  layout: {background: {color: '#fff'}, textColor: '#334155'},
+  grid: {vertLines: {color: '#f1f5f9'}, horzLines: {color: '#f1f5f9'}},
+  rightPriceScale: {minimumWidth: 70}, crosshair: {mode: 0},
+  handleScroll: {vertTouchDrag: false}, handleScale: {pinch: true, mouseWheel: true}});
+const price = make('price', 420), rsi = make('rsi', 140);
+const candles = price.addCandlestickSeries({upColor: '#16a34a', downColor: '#dc2626', borderVisible: false,
+  wickUpColor: '#16a34a', wickDownColor: '#dc2626'});
+candles.setData(D.candles);
+const vol = price.addHistogramSeries({priceScaleId: 'vol', priceFormat: {type: 'volume'}, lastValueVisible: false, priceLineVisible: false});
+vol.setData(D.volume);
+price.priceScale('vol').applyOptions({scaleMargins: {top: 0.82, bottom: 0}});
+candles.priceScale().applyOptions({scaleMargins: {top: 0.05, bottom: 0.2}});
+const line = (chart, l) => chart.addLineSeries({color: l.color, lineWidth: 1, title: l.name,
+  priceLineVisible: false}).setData(l.data);
+D.mas.forEach(l => line(price, l));
+D.rsi.forEach(l => line(rsi, l));
+let syncing = false;
+[[price, rsi], [rsi, price]].forEach(([a, b]) => a.timeScale().subscribeVisibleLogicalRangeChange(r => {
+  if (syncing || !r) return;
+  syncing = true; b.timeScale().setVisibleLogicalRange(r); syncing = false;
+}));
+const reset = () => price.timeScale().setVisibleLogicalRange({from: N - D.bars, to: N + 2});
+const zoom = f => { const r = price.timeScale().getVisibleLogicalRange();
+  price.timeScale().setVisibleLogicalRange({from: r.to - (r.to - r.from) * f, to: r.to}); };
+document.getElementById('in').onclick = () => zoom(0.7);
+document.getElementById('out').onclick = () => zoom(1.4);
+document.getElementById('reset').onclick = reset;
+const show = i => { const c = D.candles[i];
+  if (c) document.getElementById('info').textContent =
+    `${c.time}  O ${c.open}  H ${c.high}  L ${c.low}  C ${c.close}  Vol ${(D.volume[i].value/1e5).toFixed(2)} L`; };
+price.subscribeCrosshairMove(p => show(p.time ? D.candles.findIndex(c => c.time === p.time) : N - 1));
+show(N - 1); reset();
+window.onresize = () => [price, rsi].forEach(c => c.applyOptions({width: document.body.clientWidth}));
+</script>
+"""
+
+
+def draw_chart(df, mas, bars):
+    days = [d.strftime("%Y-%m-%d") for d in df.index]
+
+    def series(column):  # blank points keep price and RSI time axes aligned
+        return [{"time": t} if pd.isna(v) else {"time": t, "value": round(float(v), 2)}
+                for t, v in zip(days, df[column])]
+
+    data = {
+        "bars": bars,
+        "candles": [{"time": t, "open": round(float(o), 2), "high": round(float(h), 2),
+                     "low": round(float(l), 2), "close": round(float(c), 2)}
+                    for t, o, h, l, c in zip(days, df["Open"], df["High"], df["Low"], df["Close"])],
+        "volume": [{"time": t, "value": float(v), "color": "#86efac" if c >= o else "#fca5a5"}
+                   for t, v, o, c in zip(days, df["Volume"], df["Open"], df["Close"])],
+        "mas": [{"name": name, "color": color, "data": series(col)} for col, name, color in mas],
+        "rsi": [{"name": "RSI", "color": "#2563eb", "data": series("RSI")},
+                {"name": "Avg", "color": "#f59e0b", "data": series("RSI_MA")}],
+    }
+    html = CHART_HTML.replace("__DATA__", json.dumps(data))
+    if hasattr(st, "iframe"):
+        st.iframe(html, height=640)
+    else:  # older Streamlit
+        components.html(html, height=640)
+
+
 def render_stock_detail(sym):
     st.button("⬅️ Back to Scanner", on_click=open_stock, args=(None,))
     with st.spinner(f"{sym} chart load ho raha hai..."):
@@ -194,45 +270,20 @@ def render_stock_detail(sym):
     </div>""", unsafe_allow_html=True)
 
     c1, c2 = st.columns([1.2, 2])
-    tf = c1.radio("Interval", ["Daily", "Weekly"], horizontal=True, label_visibility="collapsed")
-    rng = c2.radio("Range", ["3M", "6M", "12M", "2Y"], index=1, horizontal=True, label_visibility="collapsed")
-    unit = "" if tf == "Daily" else "W"
+    tf = c1.radio("Timeframe", ["Day", "Week", "Month"], horizontal=True, label_visibility="collapsed")
+    rng = c2.radio("Range", ["6M", "1Y", "2Y", "All"], index=0, horizontal=True, label_visibility="collapsed")
+    unit = {"Day": "D", "Week": "W", "Month": "M"}[tf]
     mas = [("MA10", "10", "#0d9488"), ("MA21", "21", "#f59e0b"),
            ("MA50", "50", "#3b82f6"), ("MA200", "200", "#9333ea")]
     shown = [col.checkbox(label + unit, value=True) for col, (_, label, _) in zip(st.columns(4), mas)]
 
-    bars = {"3M": 65, "6M": 130, "12M": 252, "2Y": 504} if tf == "Daily" else {"3M": 13, "6M": 26, "12M": 52, "2Y": 104}
-    df = (daily if tf == "Daily" else weekly).tail(bars[rng])
+    df = daily if tf == "Day" else weekly if tf == "Week" else fetch_chart(sym, "1mo")
     if df.empty:
-        st.warning("Is interval ka data nahi mila.")
+        st.warning("Is timeframe ka data nahi mila.")
         return
-
-    fig = make_subplots(rows=3, cols=1, shared_xaxes=True, vertical_spacing=0.02, row_heights=[0.62, 0.16, 0.22])
-    fig.add_trace(go.Candlestick(x=df.index, open=df["Open"], high=df["High"], low=df["Low"], close=df["Close"],
-                                 increasing_line_color="#16a34a", decreasing_line_color="#dc2626", name=sym), row=1, col=1)
-    for on, (column, label, clr) in zip(shown, mas):
-        if on:
-            fig.add_trace(go.Scatter(x=df.index, y=df[column], name=label + unit, line=dict(color=clr, width=1.5)), row=1, col=1)
-    fig.add_hline(y=cmp, line_dash="dash", line_color="#16a34a", line_width=1, row=1, col=1)
-    colors = np.where(df["Close"] >= df["Open"], "#16a34a", "#dc2626")
-    fig.add_trace(go.Bar(x=df.index, y=df["Volume"], marker_color=colors, opacity=0.55, name="Volume"), row=2, col=1)
-    fig.add_trace(go.Scatter(x=df.index, y=df["VOL_MA"], name="Vol 20 avg", line=dict(color="#475569", width=1.2)), row=2, col=1)
-    for column, clr in (("RSI", "#2563eb"), ("RSI_MA", "#f59e0b")):
-        fig.add_trace(go.Scatter(x=df.index, y=df[column], name=column, line=dict(color=clr, width=1.4)), row=3, col=1)
-    for level in (30, 50, 70):
-        fig.add_hline(y=level, line_dash="dot", line_color="#94a3b8", line_width=1, row=3, col=1)
-    fig.update_layout(height=640, dragmode="pan", hovermode="x unified", xaxis_rangeslider_visible=False,
-                      template="plotly_white", paper_bgcolor="#fff", margin=dict(l=8, r=55, t=20, b=10),
-                      legend=dict(orientation="h", y=1.01, yanchor="bottom"),
-                      yaxis=dict(side="right"), yaxis2=dict(side="right"), yaxis3=dict(side="right", range=[0, 100]))
-    if tf == "Daily":
-        missing = pd.date_range(df.index[0], df.index[-1]).difference(df.index)
-        fig.update_xaxes(rangebreaks=[dict(values=missing.strftime("%Y-%m-%d").tolist())])
-    last = df.iloc[-1]
-    st.caption(f"O {last['Open']:,.2f} • H {last['High']:,.2f} • L {last['Low']:,.2f} • "
-               f"C {last['Close']:,.2f} • Vol {last['Volume'] / 1e5:,.2f} L")
-    fig.update_xaxes(showspikes=True, spikemode="across", spikethickness=1, spikedash="dot")
-    st.plotly_chart(fig, use_container_width=True, theme=None, config={"scrollZoom": True, "displaylogo": False})
+    per_year = {"Day": 252, "Week": 52, "Month": 12}[tf]
+    bars = min(len(df), {"6M": per_year // 2, "1Y": per_year, "2Y": per_year * 2, "All": len(df)}[rng])
+    draw_chart(df, [(col, label + unit, clr) for on, (col, label, clr) in zip(shown, mas) if on], bars)
     st.caption(f"[Open in TradingView ↗](https://www.tradingview.com/chart/?symbol=NSE%3A{sym})")
 
 
@@ -366,35 +417,4 @@ def render_scanner(payload):
                 st.rerun()
     else:
         cols = ["Symbol", "Price (₹)", "1D (%)", "RS (100)", "RS Δ", "Daily Vol", "Turnover (Cr)",
-                "1M (%)", "From 50MA (%)", "ATR (%)", "MA (21/50/200)"]
-        event = st.dataframe(df[[c for c in cols if c in df]], use_container_width=True, hide_index=True,
-                             on_select="rerun", selection_mode="single-row", key="pro_table")
-        if event.selection.rows:
-            open_stock(df.iloc[event.selection.rows[0]]["Symbol"])
-            st.rerun()
-
-    st.download_button("⬇️ Download CSV", df.to_csv(index=False).encode("utf-8"),
-                       "technofunda_pro_scan.csv", "text/csv", use_container_width=True)
-
-
-nse_master = get_nse_master()
-s1, s2 = st.columns([4.5, 1])
-s1.selectbox("Search Stock", nse_master["LABEL"].tolist(), index=None, key="search_box",
-             on_change=open_from_search, label_visibility="collapsed",
-             placeholder="🔎 Ticker ya company name likhein...")
-s2.button("Open Chart", type="primary", use_container_width=True, on_click=open_from_search)
-
-t1, t2 = st.columns([3, 1.3])
-mode = t1.radio("Mode", ["📈 Stocks", "🧭 Sectors"], horizontal=True, label_visibility="collapsed")
-if mode == "📈 Stocks" and not st.session_state.selected_stock:
-    if t2.button("✖️ Hide Filters" if st.session_state.show_filters else "⚙️ Filters", use_container_width=True):
-        st.session_state.show_filters = not st.session_state.show_filters
-        st.rerun()
-
-if st.session_state.selected_stock:
-    render_stock_detail(st.session_state.selected_stock)
-elif mode == "🧭 Sectors":
-    render_sectors()
-else:
-    render_scanner(load_latest_scan())
-    
+                "1M (%)", "From 50MA (%)", "ATR (%)", "MA
