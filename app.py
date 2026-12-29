@@ -1,5 +1,7 @@
+import io
 import json
 import os
+import requests
 import yfinance as yf
 import pandas as pd
 import numpy as np
@@ -55,6 +57,23 @@ st.markdown("""
         font-weight: 700;
         font-size: 13px;
     }
+    .sm-card {
+        background: #ffffff;
+        color: #111827;
+        border-radius: 14px;
+        padding: 14px 16px;
+        margin-bottom: 10px;
+        box-shadow: 0 6px 20px rgba(0,0,0,0.28);
+    }
+    .sm-pill {
+        display: inline-block;
+        padding: 3px 9px;
+        border-radius: 6px;
+        font-size: 11.5px;
+        font-weight: 700;
+        margin-right: 6px;
+        margin-top: 6px;
+    }
     h1, h2, h3, label, p, .stCaption {
         color: #f4f3ff !important;
     }
@@ -64,27 +83,23 @@ st.markdown("""
         border-radius: 12px;
         padding: 10px 14px;
     }
-    div[data-testid="stMetricValue"] {
-        color: #ffffff !important;
-    }
-    div[data-testid="stMetricLabel"] {
-        color: #cbd5e1 !important;
-    }
+    div[data-testid="stMetricValue"] { color: #ffffff !important; }
+    div[data-testid="stMetricLabel"] { color: #cbd5e1 !important; }
 </style>
 """, unsafe_allow_html=True)
 
-# BRAND HEADER (TECHNO SCANNER + LOGO)
+# BRAND HEADER
 if os.path.exists("logo.png"):
     h_col1, h_col2 = st.columns([1, 6])
     with h_col1:
-        st.image("logo.png", width=72)
+        st.image("logo.png", width=70)
     with h_col2:
         st.markdown("<h1 style='margin:0; color:#38bdf8; letter-spacing:1.5px;'>TECHNO SCANNER</h1>", unsafe_allow_html=True)
-        st.caption("All-NSE Technical Breakout • Candlestick Charts • RS • Sector Strength")
+        st.caption("All-NSE Technical Breakout • Pro Candlestick Charts • Sector Strength")
 else:
     st.markdown("""
     <div style="display:flex; align-items:center; gap:14px; margin-bottom:8px;">
-        <svg width="54" height="54" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
+        <svg width="52" height="52" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
             <circle cx="50" cy="50" r="44" fill="none" stroke="#38bdf8" stroke-width="5"/>
             <rect x="28" y="54" width="11" height="22" rx="2" fill="#22c55e"/>
             <rect x="44" y="42" width="11" height="34" rx="2" fill="#22c55e"/>
@@ -92,8 +107,8 @@ else:
             <path d="M26 44 L62 20 M62 20 L50 20 M62 20 L62 32" fill="none" stroke="#3b82f6" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
         </svg>
         <div>
-            <h1 style="margin:0; font-size:28px; color:#38bdf8; letter-spacing:1.5px;">TECHNO SCANNER</h1>
-            <p style="margin:0; font-size:13px; color:#cbd5e1;">All-NSE Technical Breakout • Pro Candlestick Charts • Sector Strength</p>
+            <h1 style="margin:0; font-size:26px; color:#38bdf8; letter-spacing:1.5px;">TECHNO SCANNER</h1>
+            <p style="margin:0; font-size:12.5px; color:#cbd5e1;">All-NSE Technical Breakout • Pro Candlestick Charts • Sector Strength</p>
         </div>
     </div>
     """, unsafe_allow_html=True)
@@ -110,6 +125,21 @@ SECTOR_INDICES = {
     "Nifty PSU Bank": "^CNXPSUBANK",
     "Nifty Media": "^CNXMEDIA",
 }
+
+@st.cache_data(ttl=86400)
+def get_nse_master():
+    url = "https://nsearchives.nseindia.com/content/equities/EQUITY_L.csv"
+    headers = {"User-Agent": "Mozilla/5.0"}
+    try:
+        r = requests.get(url, headers=headers, timeout=20)
+        r.raise_for_status()
+        df = pd.read_csv(io.StringIO(r.text))
+        df["SYMBOL"] = df["SYMBOL"].astype(str).str.strip()
+        df["NAME OF COMPANY"] = df["NAME OF COMPANY"].astype(str).str.strip()
+        df["LABEL"] = df["SYMBOL"] + " — " + df["NAME OF COMPANY"]
+        return df[["SYMBOL", "NAME OF COMPANY", "LABEL"]]
+    except Exception:
+        return pd.DataFrame(columns=["SYMBOL", "NAME OF COMPANY", "LABEL"])
 
 def compute_rsi(series, period=14):
     delta = series.diff()
@@ -181,161 +211,156 @@ def load_latest_scan():
 if "selected_stock" not in st.session_state:
     st.session_state.selected_stock = None
 
-# TOP SEARCH BAR (Direct NSE Symbol Search)
-s_col1, s_col2 = st.columns([4, 1])
+# ---------------------------------------------------------
+# AUTOCOMPLETE SEARCH BAR (TICKER OR COMPANY NAME)
+# ---------------------------------------------------------
+nse_master = get_nse_master()
+search_options = nse_master["LABEL"].tolist() if not nse_master.empty else []
+
+s_col1, s_col2 = st.columns([4.5, 1])
 with s_col1:
-    search_query = st.text_input(
+    picked_label = st.selectbox(
         "Search Stock",
-        placeholder="🔎 Search NSE Code (e.g. RELIANCE, STARHEALTH, APOLLOPIPE, BEML)...",
+        options=search_options,
+        index=None,
+        placeholder="🔎 Type ticker or company name (e.g. APOLLO, RELIANCE, TATA)...",
         label_visibility="collapsed"
-    ).strip().upper()
+    )
 with s_col2:
-    if st.button("Search", type="primary", use_container_width=True):
-        if search_query:
-            clean_sym = search_query.replace(".NS", "").strip()
-            st.session_state.selected_stock = clean_sym
+    if st.button("Open Chart", type="primary", use_container_width=True):
+        if picked_label:
+            st.session_state.selected_stock = picked_label.split(" — ")[0].strip()
             st.rerun()
+
+if picked_label and st.session_state.selected_stock != picked_label.split(" — ")[0].strip():
+    st.session_state.selected_stock = picked_label.split(" — ")[0].strip()
+    st.rerun()
 
 main_mode = st.radio("Mode", ["📈 Stocks", "🧭 Sectors"], horizontal=True, label_visibility="collapsed")
 
 # =========================================================
-# PRO STOCK DETAIL & CANDLESTICK CHART PAGE
+# SCREENINGMANTIS-STYLE CHART DETAIL PAGE
 # =========================================================
 def render_stock_detail(sym, scan_df=None):
     if st.button("⬅️ Back to Scanner"):
         st.session_state.selected_stock = None
         st.rerun()
 
-    # Controls: Daily/Weekly + Timeframe (ScreeningMantis / Market Strength style)
-    c_title, c_tf1, c_tf2 = st.columns([1.4, 1.3, 2])
-    with c_title:
-        st.subheader(f"📊 {sym}")
+    company_name = sym
+    if not nse_master.empty and sym in nse_master["SYMBOL"].values:
+        company_name = nse_master[nse_master["SYMBOL"] == sym].iloc[0]["NAME OF COMPANY"]
+
+    # Fetch both Daily & Weekly for header RSI badges
+    with st.spinner(f"{sym} chart load ho raha hai..."):
+        daily_df = fetch_pro_chart_data(sym, interval="1d")
+        weekly_df = fetch_pro_chart_data(sym, interval="1wk")
+
+    if daily_df.empty:
+        st.error(f"**{sym}** ke liye NSE data nahi mila.")
+        return
+
+    d_last = daily_df.iloc[-1]
+    d_prev = daily_df.iloc[-2] if len(daily_df) > 1 else d_last
+    cmp = float(d_last["Close"])
+    chg_1d = ((cmp - float(d_prev["Close"])) / float(d_prev["Close"])) * 100 if float(d_prev["Close"]) > 0 else 0.0
+    high_52w = float(daily_df["High"].tail(252).max())
+    from_52w = ((cmp - high_52w) / high_52w) * 100 if high_52w > 0 else 0.0
+
+    d_rsi = float(d_last["RSI"]) if not pd.isna(d_last["RSI"]) else 0.0
+    w_rsi = float(weekly_df.iloc[-1]["RSI"]) if (not weekly_df.empty and not pd.isna(weekly_df.iloc[-1]["RSI"])) else 0.0
+    chg_color = "#15803d" if chg_1d >= 0 else "#dc2626"
+
+    # ScreeningMantis Header Card
+    st.markdown(f"""
+    <div class="sm-card">
+        <div style="display:flex; align-items:baseline; gap:10px; flex-wrap:wrap;">
+            <span style="font-size:24px; font-weight:800; color:#111827;">{sym}</span>
+            <span style="font-size:21px; font-weight:700; color:#111827;">₹{cmp:,.2f}</span>
+            <span style="font-size:15px; font-weight:700; color:{chg_color};">{chg_1d:+.2f}%</span>
+        </div>
+        <div style="font-size:13px; color:#6b7280; margin-top:2px;">{company_name}</div>
+        <div style="margin-top:6px;">
+            <span class="sm-pill" style="background:#fef3c7; color:#b45309;">1D: {chg_1d:+.1f}%</span>
+            <span class="sm-pill" style="background:#dcfce7; color:#15803d;">D: RSI {d_rsi:.1f}</span>
+            <span class="sm-pill" style="background:#e0f2fe; color:#0369a1;">W: RSI {w_rsi:.1f}</span>
+            <span class="sm-pill" style="background:#f3f4f6; color:#374151;">52W High: {from_52w:.1f}%</span>
+        </div>
+    </div>
+    """, unsafe_allow_html=True)
+
+    # Controls Bar
+    c_tf1, c_tf2 = st.columns([1.2, 2])
     with c_tf1:
         tf_mode = st.radio("Interval", ["Daily", "Weekly"], horizontal=True, label_visibility="collapsed")
     with c_tf2:
         range_pick = st.radio("Range", ["3M", "6M", "12M", "2Y"], index=1, horizontal=True, label_visibility="collapsed")
 
-    ma_c1, ma_c2, ma_c3, ma_c4, ma_c5 = st.columns(5)
-    show_10 = ma_c1.checkbox("10 MA", value=True)
-    show_20 = ma_c2.checkbox("20 EMA", value=True)
-    show_50 = ma_c3.checkbox("50 SMA", value=True)
-    show_200 = ma_c4.checkbox("200 SMA", value=True)
-    show_52w = ma_c5.checkbox("52W H/L", value=True)
+    ma_c1, ma_c2, ma_c3, ma_c4 = st.columns(4)
+    show_10 = ma_c1.checkbox("10", value=True)
+    show_20 = ma_c2.checkbox("20", value=True)
+    show_50 = ma_c3.checkbox("50", value=True)
+    show_200 = ma_c4.checkbox("200", value=True)
 
-    interval = "1d" if tf_mode == "Daily" else "1wk"
-    with st.spinner(f"{sym} chart load ho raha hai..."):
-        full_df = fetch_pro_chart_data(sym, interval=interval)
-
-    if full_df.empty:
-        st.error(f"**{sym}** ke liye NSE data nahi mila. Kripya sahi NSE symbol check karein.")
-        return
-
-    lookback_52 = 252 if interval == "1d" else 52
-    high_52w = float(full_df["High"].tail(lookback_52).max())
-    low_52w = float(full_df["Low"].tail(lookback_52).min())
-
-    bars_map = {"3M": 65, "6M": 130, "12M": 252, "2Y": 504} if interval == "1d" else {"3M": 13, "6M": 26, "12M": 52, "2Y": 104}
+    full_df = daily_df if tf_mode == "Daily" else weekly_df
+    bars_map = {"3M": 65, "6M": 130, "12M": 252, "2Y": 504} if tf_mode == "Daily" else {"3M": 13, "6M": 26, "12M": 52, "2Y": 104}
     chart_df = full_df.tail(bars_map[range_pick])
 
-    last = full_df.iloc[-1]
-    prev = full_df.iloc[-2] if len(full_df) > 1 else last
-    cmp = float(last["Close"])
-    chg_pct = ((cmp - float(prev["Close"])) / float(prev["Close"])) * 100 if float(prev["Close"]) > 0 else 0.0
-    from_high = ((cmp - high_52w) / high_52w) * 100 if high_52w > 0 else 0.0
-    rsi_val = float(last["RSI"]) if not pd.isna(last["RSI"]) else 0.0
-    rsi_ma_val = float(last["RSI_MA"]) if not pd.isna(last["RSI_MA"]) else 0.0
-
-    # Top OHLC Strip (Market Strength style)
-    st.caption(
-        f"**O** `{last['Open']:.2f}`  **H** `{last['High']:.2f}`  **L** `{last['Low']:.2f}`  **C** `{cmp:.2f}` (`{chg_pct:+.2f}%`)  "
-        f"• **52W H:** `₹{high_52w:.2f}` ({from_high:.1f}%)  • **52W L:** `₹{low_52w:.2f}`  "
-        f"• [TradingView ↗](https://www.tradingview.com/chart/?symbol=NSE%3A{sym})"
-    )
-
+    # LIGHT WHITE CHART (Exact ScreeningMantis Style)
     fig = make_subplots(
-        rows=3, cols=1, shared_xaxes=True, vertical_spacing=0.03,
-        row_heights=[0.60, 0.18, 0.22]
+        rows=2, cols=1, shared_xaxes=True, vertical_spacing=0.05,
+        row_heights=[0.74, 0.26]
     )
 
     fig.add_trace(go.Candlestick(
         x=chart_df.index,
-        open=chart_df["Open"],
-        high=chart_df["High"],
-        low=chart_df["Low"],
-        close=chart_df["Close"],
-        increasing_line_color="#22c55e",
-        increasing_fillcolor="#22c55e",
-        decreasing_line_color="#ef4444",
-        decreasing_fillcolor="#ef4444",
+        open=chart_df["Open"], high=chart_df["High"], low=chart_df["Low"], close=chart_df["Close"],
+        increasing_line_color="#16a34a", increasing_fillcolor="#16a34a",
+        decreasing_line_color="#dc2626", decreasing_fillcolor="#dc2626",
         name=sym
     ), row=1, col=1)
 
     if show_10:
-        fig.add_trace(go.Scatter(x=chart_df.index, y=chart_df["MA10"], name="10 MA", line=dict(color="#14b8a6", width=1.2)), row=1, col=1)
+        fig.add_trace(go.Scatter(x=chart_df.index, y=chart_df["MA10"], name="10 MA", line=dict(color="#0d9488", width=1.4)), row=1, col=1)
     if show_20:
-        fig.add_trace(go.Scatter(x=chart_df.index, y=chart_df["MA20"], name="20 EMA", line=dict(color="#f59e0b", width=1.4)), row=1, col=1)
+        fig.add_trace(go.Scatter(x=chart_df.index, y=chart_df["MA20"], name="20 EMA", line=dict(color="#f59e0b", width=1.5)), row=1, col=1)
     if show_50:
         fig.add_trace(go.Scatter(x=chart_df.index, y=chart_df["MA50"], name="50 SMA", line=dict(color="#3b82f6", width=1.6)), row=1, col=1)
     if show_200:
-        fig.add_trace(go.Scatter(x=chart_df.index, y=chart_df["MA200"], name="200 SMA", line=dict(color="#a855f7", width=1.8)), row=1, col=1)
+        fig.add_trace(go.Scatter(x=chart_df.index, y=chart_df["MA200"], name="200 SMA", line=dict(color="#9333ea", width=1.7)), row=1, col=1)
 
-    if show_52w:
-        fig.add_hline(y=high_52w, line_dash="dash", line_color="#38bdf8", line_width=1, annotation_text=f"52W H ₹{high_52w:.1f}", annotation_position="top left", row=1, col=1)
-        fig.add_hline(y=low_52w, line_dash="dot", line_color="#f43f5e", line_width=1, annotation_text=f"52W L ₹{low_52w:.1f}", annotation_position="bottom left", row=1, col=1)
+    # Current Price dashed line & green tag
+    fig.add_hline(y=cmp, line_dash="dash", line_color="#16a34a", line_width=1, row=1, col=1)
 
-    # Current Price dashed line
-    fig.add_hline(y=cmp, line_dash="dot", line_color="#22c55e", line_width=1, row=1, col=1)
+    # RSI Panel (Exact ScreeningMantis bottom pane)
+    fig.add_trace(go.Scatter(x=chart_df.index, y=chart_df["RSI"], name="RSI 14", line=dict(color="#2563eb", width=1.5)), row=2, col=1)
+    fig.add_trace(go.Scatter(x=chart_df.index, y=chart_df["RSI_MA"], name="RSI 14 MA", line=dict(color="#f59e0b", width=1.4)), row=2, col=1)
+    fig.add_hline(y=70, line_dash="dot", line_color="#cbd5e1", line_width=1, row=2, col=1)
+    fig.add_hline(y=50, line_dash="dash", line_color="#334155", line_width=1, row=2, col=1)
+    fig.add_hline(y=30, line_dash="dot", line_color="#cbd5e1", line_width=1, row=2, col=1)
 
-    vol_colors = ["rgba(34,197,94,0.85)" if c >= o else "rgba(239,68,68,0.85)" for c, o in zip(chart_df["Close"], chart_df["Open"])]
-    fig.add_trace(go.Bar(x=chart_df.index, y=chart_df["Volume"], name="Volume", marker_color=vol_colors), row=2, col=1)
-    fig.add_trace(go.Scatter(x=chart_df.index, y=chart_df["VOL_MA20"], name="Vol MA20", line=dict(color="#fbbf24", width=1.2)), row=2, col=1)
-
-    fig.add_trace(go.Scatter(x=chart_df.index, y=chart_df["RSI"], name="RSI(14)", line=dict(color="#38bdf8", width=1.5)), row=3, col=1)
-    fig.add_trace(go.Scatter(x=chart_df.index, y=chart_df["RSI_MA"], name="RSI MA(14)", line=dict(color="#f59e0b", width=1.4)), row=3, col=1)
-    fig.add_hline(y=70, line_dash="dash", line_color="#f43f5e", line_width=1, row=3, col=1)
-    fig.add_hline(y=30, line_dash="dash", line_color="#22c55e", line_width=1, row=3, col=1)
-    fig.add_hline(y=50, line_dash="dot", line_color="#64748b", line_width=1, row=3, col=1)
-
-    # NO ACCIDENTAL ZOOM + RIGHT-SIDE PRICE SCALE (TradingView / ScreeningMantis feel)
+    # USER-CONTROLLED ZOOM (Pan + Pinch/Scroll zoom only; no accidental click-box zoom)
     fig.update_layout(
-        height=700,
-        dragmode=False,
+        height=640,
+        dragmode="pan",
         hovermode="x unified",
         xaxis_rangeslider_visible=False,
-        template="plotly_dark",
-        paper_bgcolor="rgba(10, 10, 28, 0.90)",
-        plot_bgcolor="rgba(10, 10, 28, 0.90)",
-        margin=dict(l=8, r=55, t=28, b=10),
+        template="plotly_white",
+        paper_bgcolor="#ffffff",
+        plot_bgcolor="#ffffff",
+        margin=dict(l=8, r=55, t=20, b=10),
         legend=dict(orientation="h", yanchor="bottom", y=1.01, xanchor="left", x=0, font=dict(size=11)),
-        yaxis=dict(side="right", fixedrange=True, gridcolor="rgba(148,163,184,0.12)"),
-        yaxis2=dict(side="right", fixedrange=True, gridcolor="rgba(148,163,184,0.08)"),
-        yaxis3=dict(side="right", fixedrange=True, range=[0, 100], gridcolor="rgba(148,163,184,0.10)"),
-        xaxis=dict(fixedrange=True, gridcolor="rgba(148,163,184,0.08)"),
-        xaxis2=dict(fixedrange=True, gridcolor="rgba(148,163,184,0.08)"),
-        xaxis3=dict(fixedrange=True, gridcolor="rgba(148,163,184,0.08)"),
+        yaxis=dict(side="right", gridcolor="#f1f5f9"),
+        yaxis2=dict(side="right", range=[0, 100], gridcolor="#f1f5f9"),
+        xaxis=dict(gridcolor="#f8fafc"),
+        xaxis2=dict(gridcolor="#f8fafc"),
     )
 
     st.plotly_chart(
         fig,
         use_container_width=True,
-        config={"displayModeBar": False, "scrollZoom": False, "doubleClick": False}
+        config={"scrollZoom": True, "displaylogo": False, "modeBarButtonsToRemove": ["select2d", "lasso2d"]}
     )
-
-    # Bottom Metric Strip (Market Strength style)
-    m1, m2, m3, m4, m5 = st.columns(5)
-    m1.metric("CMP", f"₹{cmp:.2f}", f"{chg_pct:+.2f}%")
-    m2.metric("From 52W High", f"{from_high:.1f}%")
-    m3.metric("RSI (14)", f"{rsi_val:.1f}", f"MA {rsi_ma_val:.1f}")
-    if scan_df is not None and sym in scan_df["Symbol"].values:
-        r_info = scan_df[scan_df["Symbol"] == sym].iloc[0]
-        m4.metric("RS (100)", f"{int(r_info['RS (100)'])}", f"Δ {int(r_info['RS Δ']):+d}")
-        m5.metric("Stage", "Stage 2" if r_info["is_stage2"] else "Base")
-    else:
-        ma50_v = float(last["MA50"]) if not pd.isna(last["MA50"]) else 0.0
-        ma200_v = float(last["MA200"]) if not pd.isna(last["MA200"]) else 0.0
-        m4.metric("50 SMA", f"₹{ma50_v:.1f}")
-        m5.metric("200 SMA", f"₹{ma200_v:.1f}")
-
+    st.caption(f"💡 Chart par **drag karke move** aur **pinch/scroll karke zoom** kar sakte hain • [Open in TradingView ↗](https://www.tradingview.com/chart/?symbol=NSE%3A{sym})")
 
 
 # =========================================================
@@ -359,27 +384,17 @@ elif main_mode == "🧭 Sectors":
         c2.metric("Best 1M Return", f"{sec_df['1M (%)'].max()}%")
         c3.metric("Strongest 1D", f"{sec_df['1D (%)'].max()}%")
         fig = go.Figure(go.Bar(
-            x=sec_df["Sector"],
-            y=sec_df["1M (%)"],
+            x=sec_df["Sector"], y=sec_df["1M (%)"],
             marker=dict(color=sec_df["1M (%)"], colorscale=[[0, "#e11d48"], [0.5, "#7c3aed"], [1, "#3b82f6"]]),
-            text=[f"{v}%" for v in sec_df["1M (%)"]],
-            textposition="outside"
+            text=[f"{v}%" for v in sec_df["1M (%)"]], textposition="outside"
         ))
-        fig.update_layout(
-            title="Sector 1-Month Performance (%)",
-            template="plotly_dark",
-            paper_bgcolor="rgba(0,0,0,0)",
-            plot_bgcolor="rgba(0,0,0,0)",
-            height=380
-        )
+        fig.update_layout(title="Sector 1-Month Performance (%)", template="plotly_dark", paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", height=380)
         st.plotly_chart(fig, use_container_width=True)
         st.dataframe(sec_df, use_container_width=True, hide_index=True)
-    else:
-        st.warning("Sector data abhi fetch nahi ho paya.")
 
 else:
     if not data_payload:
-        st.info("⏳ `latest_scan.json` abhi repo mein generate nahi hui hai. GitHub Actions mein `daily_scan.yml` ko **Run workflow** karein — uske baad app kholte hi saare stocks turant dikhenge! (Tab tak aap upar **Search** bar se koi bhi stock search karke chart dekh sakte hain.)")
+        st.info("⏳ `latest_scan.json` abhi repo mein generate nahi hui hai. GitHub Actions mein `daily_scan.yml` ko **Run workflow** karein — tab tak aap upar **Search** bar se koi bhi stock search karke chart dekh sakte hain!")
         st.stop()
 
     total_scanned = data_payload.get("total_scanned", len(df_scan_all))
@@ -430,7 +445,6 @@ else:
             st.code(tickers_str, language="text")
 
         view_style = st.radio("View", ["📱 Card View (Mobile)", "📊 Table View"], horizontal=True)
-
         if view_style == "📱 Card View (Mobile)":
             for _, r in df_f.head(40).iterrows():
                 badges = ""
@@ -442,7 +456,6 @@ else:
                     badges += '<span class="badge badge-s2">Stage 2</span>'
                 if r["above_21"]:
                     badges += '<span class="badge badge-ema">Above 21 EMA</span>'
-
                 c_color = "#6ee7b7" if r["1D (%)"] >= 0 else "#fda4af"
                 st.markdown(f"""
                 <div class="stock-card">
@@ -462,18 +475,8 @@ else:
                     st.session_state.selected_stock = r["Symbol"]
                     st.rerun()
         else:
-            show_cols = [
-                "Symbol", "Price (₹)", "1D (%)", "RS (100)", "RS Δ",
-                "Daily Vol", "1M (%)", "From 50MA (%)", "ATR (%)", "MA (21/50/200)"
-            ]
-            event = st.dataframe(
-                df_f[show_cols],
-                use_container_width=True,
-                hide_index=True,
-                on_select="rerun",
-                selection_mode="single-row",
-                key="pro_table"
-            )
+            show_cols = ["Symbol", "Price (₹)", "1D (%)", "RS (100)", "RS Δ", "Daily Vol", "1M (%)", "From 50MA (%)", "ATR (%)", "MA (21/50/200)"]
+            event = st.dataframe(df_f[show_cols], use_container_width=True, hide_index=True, on_select="rerun", selection_mode="single-row", key="pro_table")
             if event and event.selection and event.selection.rows:
                 idx = event.selection.rows[0]
                 st.session_state.selected_stock = df_f.iloc[idx]["Symbol"]
@@ -483,4 +486,3 @@ else:
         st.download_button("⬇️ Download CSV", csv, "technofunda_pro_scan.csv", "text/csv", use_container_width=True)
     else:
         st.warning("Abhi ke filters par koi stock match nahi hua. Sidebar se filters thode loose karein.")
-            
