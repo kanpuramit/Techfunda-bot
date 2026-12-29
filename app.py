@@ -52,7 +52,7 @@ if os.path.exists("logo.png"):
     title_col.title(APP_NAME)
 else:
     st.title(f"📈 {APP_NAME}")
-st.caption("All-NSE Technical Breakout • Pro Candlestick Charts • Sector Strength")
+st.caption("All-NSE Technical Breakout • Pro Candlestick Charts • Sector Strength • v4")
 
 SECTOR_INDICES = {
     "Nifty Bank": "^NSEBANK", "Nifty IT": "^CNXIT", "Nifty Pharma": "^CNXPHARMA",
@@ -88,8 +88,49 @@ st.session_state.setdefault("show_filters", False)
 st.session_state.setdefault("card_limit", 40)
 
 
+# Saved filters live in this browser's localStorage, so every user keeps their own
+STORE_JS = """
+export default function ({ data, setStateValue }) {
+  const KEY = "techno_scanner_filters";
+  let stored = "{}";
+  try {
+    if (data && data.value !== null) localStorage.setItem(KEY, data.value);
+    stored = localStorage.getItem(KEY) || "{}";
+  } catch (e) {}
+  setStateValue("stored", stored);
+}
+"""
+
+
+def save_filters():
+    st.session_state.saved_json = json.dumps({k: st.session_state[k] for k in DEFAULTS})
+    st.toast("✅ Filter save ho gaya")
+
+
 def reset_filters():
     st.session_state.update(DEFAULTS)
+    st.session_state.saved_json = "{}"  # saved filter bhi hat jata hai
+    st.toast("🔄 Filters default par aa gaye")
+
+
+def sync_saved_filters():
+    if not hasattr(st.components, "v2"):
+        return  # purana Streamlit: save kaam nahi karega
+    store = st.components.v2.component("filter_store", js=STORE_JS)
+    result = store(key="filter_store", data={"value": st.session_state.get("saved_json")},
+                   on_stored_change=lambda: None)
+    if result.stored is None or st.session_state.get("filters_loaded"):
+        return
+    st.session_state.filters_loaded = True
+    try:
+        for k, v in json.loads(result.stored).items():
+            if k in DEFAULTS:
+                st.session_state[k] = tuple(v) if isinstance(DEFAULTS[k], tuple) else v
+    except (ValueError, TypeError, AttributeError):
+        pass
+
+
+sync_saved_filters()
 
 
 def open_stock(sym):
@@ -366,7 +407,9 @@ def render_sectors():
 def render_filters():
     with st.container(border=True):
         st.subheader("🎛️ Custom Filters")
-        st.button("🔄 Reset filters", on_click=reset_filters)
+        save_col, reset_col = st.columns(2)
+        save_col.button("💾 Save filters", on_click=save_filters, type="primary", use_container_width=True)
+        reset_col.button("🔄 Reset filters", on_click=reset_filters, use_container_width=True)
         st.radio("Setup Focus", ["All Passed", "Just Broke Out", "Basing (Near High)"], key="setup_tab", horizontal=True)
         cols = st.columns(3)
         labels = {**{k: v[0] for k, v in FLAGS.items()}, **MA_FLAGS}
