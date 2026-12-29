@@ -1,589 +1,391 @@
 import io
 import json
 import os
-import requests
-import yfinance as yf
-import pandas as pd
+from datetime import datetime, timedelta, timezone
+
 import numpy as np
-import streamlit as st
+import pandas as pd
 import plotly.graph_objects as go
+import requests
+import streamlit as st
+import yfinance as yf
 from plotly.subplots import make_subplots
 
 st.set_page_config(page_title="TECHNO SCANNER", page_icon="📈", layout="wide")
 
 st.markdown("""
 <style>
-    .stApp {
-        background: linear-gradient(135deg, #0d0b2e 0%, #241046 42%, #3a0f2e 78%, #121b40 100%);
-        color: #f4f3ff;
-    }
-    section[data-testid="stSidebar"] {
-        background: linear-gradient(180deg, #110d30 0%, #22103d 60%, #2f0e28 100%);
-        border-right: 1px solid rgba(168, 85, 247, 0.35);
-    }
-    .stButton > button[kind="primary"] {
-        background: linear-gradient(90deg, #2563eb 0%, #7c3aed 50%, #e11d48 100%);
-        color: white;
-        border: none;
-        border-radius: 10px;
-        font-weight: 700;
-    }
-    .stock-card {
-        background: linear-gradient(145deg, rgba(23, 20, 62, 0.92), rgba(52, 16, 48, 0.85));
-        border: 1px solid rgba(139, 92, 246, 0.45);
-        border-radius: 14px;
-        padding: 14px 16px;
-        margin-bottom: 10px;
-    }
-    .badge {
-        display: inline-block;
-        padding: 2px 9px;
-        border-radius: 999px;
-        font-size: 11px;
-        font-weight: 600;
-        margin-right: 6px;
-        margin-top: 4px;
-    }
-    .badge-bo { background: rgba(225, 29, 72, 0.25); color: #fda4af; border: 1px solid #f43f5e; }
-    .badge-pp { background: rgba(59, 130, 246, 0.25); color: #93c5fd; border: 1px solid #3b82f6; }
-    .badge-s2 { background: rgba(168, 85, 247, 0.25); color: #d8b4fe; border: 1px solid #a855f7; }
-    .badge-ema { background: rgba(16, 185, 129, 0.22); color: #6ee7b7; border: 1px solid #10b981; }
-    .rs-box {
-        background: linear-gradient(90deg, #2563eb, #7c3aed);
-        color: #fff;
-        padding: 2px 10px;
-        border-radius: 8px;
-        font-weight: 700;
-        font-size: 13px;
-    }
-    .sm-card {
-        background: #ffffff;
-        color: #111827;
-        border-radius: 14px;
-        padding: 14px 16px;
-        margin-bottom: 10px;
-        box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
-    }
-    .sm-pill {
-        display: inline-block;
-        padding: 3px 9px;
-        border-radius: 6px;
-        font-size: 11.5px;
-        font-weight: 700;
-        margin-right: 6px;
-        margin-top: 6px;
-    }
-    h1, h2, h3, label, p, .stCaption { color: #f4f3ff !important; }
-    div[data-testid="stMetric"] {
-        background: rgba(20, 17, 54, 0.82);
-        border: 1px solid rgba(56, 189, 248, 0.35);
-        border-radius: 12px;
-        padding: 10px 14px;
-    }
-    div[data-testid="stMetricValue"] { color: #ffffff !important; }
-    div[data-testid="stMetricLabel"] { color: #cbd5e1 !important; }
+.stApp {background: linear-gradient(135deg,#0d0b2e 0%,#241046 42%,#3a0f2e 78%,#121b40 100%); color:#f4f3ff;}
+section[data-testid="stSidebar"] {background: linear-gradient(180deg,#110d30,#22103d 60%,#2f0e28);}
+.stButton > button[kind="primary"] {background: linear-gradient(90deg,#2563eb,#7c3aed,#e11d48); color:#fff; border:none; border-radius:10px; font-weight:700;}
+.stock-card {background: linear-gradient(145deg,rgba(23,20,62,.92),rgba(52,16,48,.85)); border:1px solid rgba(139,92,246,.45); border-radius:14px; padding:14px 16px; margin-bottom:10px;}
+.badge {display:inline-block; padding:2px 9px; border-radius:999px; font-size:11px; font-weight:600; margin:4px 6px 0 0;}
+.badge-bo {background:rgba(225,29,72,.25); color:#fda4af; border:1px solid #f43f5e;}
+.badge-pp {background:rgba(59,130,246,.25); color:#93c5fd; border:1px solid #3b82f6;}
+.badge-s2 {background:rgba(168,85,247,.25); color:#d8b4fe; border:1px solid #a855f7;}
+.badge-ema {background:rgba(16,185,129,.22); color:#6ee7b7; border:1px solid #10b981;}
+.rs-box {background:linear-gradient(90deg,#2563eb,#7c3aed); color:#fff; padding:2px 10px; border-radius:8px; font-weight:700; font-size:13px;}
+.sm-card {background:#fff; color:#111827; border-radius:14px; padding:14px 16px; margin-bottom:10px;}
+h1,h2,h3,label,p,.stCaption {color:#f4f3ff !important;}
+div[data-testid="stMetric"] {background:rgba(20,17,54,.82); border:1px solid rgba(56,189,248,.35); border-radius:12px; padding:10px 14px;}
+div[data-testid="stMetricValue"] {color:#fff !important;}
+div[data-testid="stMetricLabel"] {color:#cbd5e1 !important;}
 </style>
 """, unsafe_allow_html=True)
 
 if os.path.exists("logo.png"):
-    h_col1, h_col2 = st.columns([1, 6])
-    with h_col1:
-        st.image("logo.png", width=70)
-    with h_col2:
-        st.markdown("<h1 style='margin:0; color:#38bdf8; letter-spacing:1.5px;'>TECHNO SCANNER</h1>", unsafe_allow_html=True)
-        st.caption("All-NSE Technical Breakout • Pro Candlestick Charts • Sector Strength")
+    logo_col, title_col = st.columns([1, 6])
+    logo_col.image("logo.png", width=70)
+    title_col.title("TECHNO SCANNER")
 else:
-    st.markdown("""
-    <div style="display:flex; align-items:center; gap:14px; margin-bottom:8px;">
-        <svg width="52" height="52" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
-            <circle cx="50" cy="50" r="44" fill="none" stroke="#38bdf8" stroke-width="5"/>
-            <rect x="28" y="54" width="11" height="22" rx="2" fill="#22c55e"/>
-            <rect x="44" y="42" width="11" height="34" rx="2" fill="#22c55e"/>
-            <rect x="60" y="30" width="11" height="46" rx="2" fill="#22c55e"/>
-            <path d="M26 44 L62 20 M62 20 L50 20 M62 20 L62 32" fill="none" stroke="#3b82f6" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
-        </svg>
-        <div>
-            <h1 style="margin:0; font-size:26px; color:#38bdf8; letter-spacing:1.5px;">TECHNO SCANNER</h1>
-            <p style="margin:0; font-size:12.5px; color:#cbd5e1;">All-NSE Technical Breakout • Pro Candlestick Charts • Sector Strength</p>
-        </div>
-    </div>
-    """, unsafe_allow_html=True)
+    st.title("📈 TECHNO SCANNER")
+st.caption("All-NSE Technical Breakout • Pro Candlestick Charts • Sector Strength")
 
 SECTOR_INDICES = {
-    "Nifty Bank": "^NSEBANK",
-    "Nifty IT": "^CNXIT",
-    "Nifty Pharma": "^CNXPHARMA",
-    "Nifty Auto": "^CNXAUTO",
-    "Nifty Metal": "^CNXMETAL",
-    "Nifty Energy": "^CNXENERGY",
-    "Nifty FMCG": "^CNXFMCG",
-    "Nifty Realty": "^CNXREALTY",
-    "Nifty PSU Bank": "^CNXPSUBANK",
-    "Nifty Media": "^CNXMEDIA",
+    "Nifty Bank": "^NSEBANK", "Nifty IT": "^CNXIT", "Nifty Pharma": "^CNXPHARMA",
+    "Nifty Auto": "^CNXAUTO", "Nifty Metal": "^CNXMETAL", "Nifty Energy": "^CNXENERGY",
+    "Nifty FMCG": "^CNXFMCG", "Nifty Realty": "^CNXREALTY",
+    "Nifty PSU Bank": "^CNXPSUBANK", "Nifty Media": "^CNXMEDIA",
 }
 
+# key: (default)
+DEFAULTS = {
+    "setup_tab": "All Passed", "near_52w_pct": 25.0, "min_daily_vol": 1.0, "min_turnover": 5.0,
+    "min_rs_rating": 60, "min_1d_chg": -10.0, "min_1m_ret": -20.0,
+    "from_50ma_range": (-10.0, 35.0), "min_gap_pct": -10.0,
+    "d_rsi_range": (0.0, 100.0), "w_rsi_range": (0.0, 100.0),
+}
+FLAGS = {
+    "only_stage2": ("Stage 2 (Trend)", "is_stage2"),
+    "only_pocket_pivot": ("Pocket Pivot", "is_pocket_pivot"),
+    "only_above_21ema": ("Above 21 EMA", "above_21"),
+    "only_darvas": ("Darvas Box BO", "is_darvas_bo"),
+    "only_fractal": ("Fractal Breakout", "is_fractal_bo"),
+    "only_dpivot": ("Crossed D-Pivot", "is_dpivot_cross"),
+    "only_ema_cross": ("10/20 EMA Cross", "is_ema_cross_10_20"),
+    "only_d_rsi_ma": ("Daily RSI > MA", "d_rsi_above_ma"),
+}
+MA_FLAGS = {"only_ema_stack": "EMA Stack (Price>21>50>200)", "only_above_all_ma": "Above All MAs"}
+DEFAULTS.update({k: False for k in [*FLAGS, *MA_FLAGS]})
+
+for k, v in DEFAULTS.items():
+    st.session_state[k] = st.session_state.get(k, v)  # keeps hidden filters alive
+st.session_state.setdefault("selected_stock", None)
+st.session_state.setdefault("show_filters", False)
+st.session_state.setdefault("card_limit", 40)
+
+
+def reset_filters():
+    st.session_state.update(DEFAULTS)
+
+
+def open_stock(sym):
+    st.session_state.selected_stock = sym
+
+
+def open_from_search():
+    label = st.session_state.search_box
+    if label:
+        open_stock(label.split(" — ")[0].strip())
+
+
 @st.cache_data(ttl=86400)
-def get_nse_master():
+def download_nse_master():
     url = "https://nsearchives.nseindia.com/content/equities/EQUITY_L.csv"
-    headers = {"User-Agent": "Mozilla/5.0"}
-    try:
-        r = requests.get(url, headers=headers, timeout=20)
-        r.raise_for_status()
-        df = pd.read_csv(io.StringIO(r.text))
-        df["SYMBOL"] = df["SYMBOL"].astype(str).str.strip()
-        df["NAME OF COMPANY"] = df["NAME OF COMPANY"].astype(str).str.strip()
-        df["LABEL"] = df["SYMBOL"] + " — " + df["NAME OF COMPANY"]
-        return df[["SYMBOL", "NAME OF COMPANY", "LABEL"]]
+    r = requests.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=20)
+    r.raise_for_status()
+    df = pd.read_csv(io.StringIO(r.text))
+    df["SYMBOL"] = df["SYMBOL"].astype(str).str.strip()
+    df["LABEL"] = df["SYMBOL"] + " — " + df["NAME OF COMPANY"].astype(str).str.strip()
+    return df[["SYMBOL", "NAME OF COMPANY", "LABEL"]]
+
+
+def get_nse_master():
+    try:  # failures are not cached
+        return download_nse_master()
     except Exception:
         return pd.DataFrame(columns=["SYMBOL", "NAME OF COMPANY", "LABEL"])
 
+
 def compute_rsi(series, period=14):
-    delta = series.diff()
-    gain = delta.clip(lower=0)
-    loss = -delta.clip(upper=0)
-    avg_gain = gain.ewm(alpha=1 / period, min_periods=period, adjust=False).mean()
-    avg_loss = loss.ewm(alpha=1 / period, min_periods=period, adjust=False).mean()
-    rs = avg_gain / avg_loss.replace(0, np.nan)
-    return 100 - (100 / (1 + rs))
+    d = series.diff()
+    gain = d.clip(lower=0).ewm(alpha=1 / period, min_periods=period, adjust=False).mean()
+    loss = (-d.clip(upper=0)).ewm(alpha=1 / period, min_periods=period, adjust=False).mean()
+    return 100 - 100 / (1 + gain / loss)
+
 
 @st.cache_data(ttl=1800)
 def fetch_sector_analysis():
     rows = []
     for name, ticker in SECTOR_INDICES.items():
         try:
-            hist = yf.Ticker(ticker).history(period="1y", interval="1d").dropna()
-            if len(hist) < 70:
+            close = yf.Ticker(ticker).history(period="1y")["Close"].dropna()
+            if len(close) < 70:
                 continue
-            close = hist["Close"]
-            cmp = round(float(close.iloc[-1]), 2)
-            r_1d = round(((cmp - float(close.iloc[-2])) / float(close.iloc[-2])) * 100, 2)
-            r_1w = round(((cmp - float(close.iloc[-6])) / float(close.iloc[-6])) * 100, 2)
-            r_1m = round(((cmp - float(close.iloc[-22])) / float(close.iloc[-22])) * 100, 2)
-            r_3m = round(((cmp - float(close.iloc[-64])) / float(close.iloc[-64])) * 100, 2)
-            ma20 = float(close.rolling(20).mean().iloc[-1])
-            ma50 = float(close.rolling(50).mean().iloc[-1])
-            raw_rs = (0.6 * r_3m) + (0.4 * r_1m)
-            trend = "🔥 Leading" if (cmp > ma20 > ma50) else ("📈 Improving" if cmp > ma50 else "❄️ Weak")
-            rows.append({
-                "Sector": name,
-                "Level": cmp,
-                "1D (%)": r_1d,
-                "1W (%)": r_1w,
-                "1M (%)": r_1m,
-                "3M (%)": r_3m,
-                "Raw_RS": raw_rs,
-                "Trend": trend
-            })
+            cmp = float(close.iloc[-1])
+            ret = {n: round((cmp / float(close.iloc[-i]) - 1) * 100, 2)
+                   for n, i in (("1D (%)", 2), ("1W (%)", 6), ("1M (%)", 22), ("3M (%)", 64))}
+            ma20 = close.rolling(20).mean().iloc[-1]
+            ma50 = close.rolling(50).mean().iloc[-1]
+            trend = "🔥 Leading" if cmp > ma20 > ma50 else "📈 Improving" if cmp > ma50 else "❄️ Weak"
+            rows.append({"Sector": name, "Level": round(cmp, 2), **ret, "Trend": trend})
         except Exception:
             continue
     if not rows:
         return pd.DataFrame()
     df = pd.DataFrame(rows)
-    df["RS (100)"] = (df["Raw_RS"].rank(pct=True) * 100).round(0).astype(int).clip(1, 100)
-    return df.sort_values("RS (100)", ascending=False).drop(columns=["Raw_RS"]).reset_index(drop=True)
+    df["RS (100)"] = ((0.6 * df["3M (%)"] + 0.4 * df["1M (%)"]).rank(pct=True) * 100).round().astype(int)
+    return df.sort_values("RS (100)", ascending=False).reset_index(drop=True)
+
 
 @st.cache_data(ttl=900)
-def fetch_pro_chart_data(symbol, interval="1d"):
+def download_chart(symbol, interval):
     period = "2y" if interval == "1d" else "5y"
     df = yf.Ticker(f"{symbol}.NS").history(period=period, interval=interval).dropna()
     if df.empty:
-        return df
-    df["MA10"] = df["Close"].rolling(10).mean()
-    df["MA20"] = df["Close"].ewm(span=20, adjust=False).mean()
-    df["MA50"] = df["Close"].rolling(50).mean()
-    df["MA200"] = df["Close"].rolling(200).mean()
-    df["VOL_MA20"] = df["Volume"].rolling(20).mean()
-    df["RSI"] = compute_rsi(df["Close"], 14)
+        raise ValueError("no data")
+    c = df["Close"]
+    df["MA10"] = c.rolling(10).mean()
+    df["MA21"] = c.ewm(span=21, adjust=False).mean()
+    df["MA50"] = c.rolling(50).mean()
+    df["MA200"] = c.rolling(200).mean()
+    df["RSI"] = compute_rsi(c)
     df["RSI_MA"] = df["RSI"].rolling(14).mean()
     return df
 
+
+def fetch_chart(symbol, interval):
+    try:
+        return download_chart(symbol, interval)
+    except Exception:
+        return pd.DataFrame()
+
+
 @st.cache_data(ttl=300)
 def load_latest_scan():
-    if os.path.exists("latest_scan.json"):
-        with open("latest_scan.json", "r", encoding="utf-8") as f:
+    try:
+        with open("latest_scan.json", encoding="utf-8") as f:
             return json.load(f)
-    return None
-
-DEFAULTS = {
-    "selected_stock": None,
-    "show_filters": False,
-    "setup_tab": "All Passed",
-    "near_52w_pct": 25.0,
-    "min_daily_vol": 1.0,
-    "min_rs_rating": 60,
-    "min_1d_chg": -10.0,
-    "min_1m_ret": -20.0,
-    "from_50ma_range": (-10.0, 35.0),
-    "only_stage2": False,
-    "only_above_21ema": False,
-    "only_ema_stack": False,
-    "only_above_all_ma": False,
-    "only_pocket_pivot": False,
-    "only_darvas": False,
-    "only_fractal": False,
-    "only_dpivot": False,
-    "only_ema_cross": False,
-    "only_d_rsi_ma": False,
-    "min_gap_pct": -10.0,
-    "d_rsi_range": (0.0, 100.0),
-    "w_rsi_range": (0.0, 100.0),
-}
-for k, v in DEFAULTS.items():
-    if k not in st.session_state:
-        st.session_state[k] = v
-
-def reset_filters():
-    for k, v in DEFAULTS.items():
-        if k not in ("selected_stock", "show_filters"):
-            st.session_state[k] = v
-
-nse_master = get_nse_master()
-search_options = nse_master["LABEL"].tolist() if not nse_master.empty else []
-
-s_col1, s_col2 = st.columns([4.5, 1])
-with s_col1:
-    picked_label = st.selectbox(
-        "Search Stock",
-        options=search_options,
-        index=None,
-        placeholder="🔎 Type ticker or company name (e.g. APOLLO, RELIANCE, TATA)...",
-        label_visibility="collapsed"
-    )
-with s_col2:
-    if st.button("Open Chart", type="primary", use_container_width=True):
-        if picked_label:
-            st.session_state.selected_stock = picked_label.split(" — ")[0].strip()
-            st.rerun()
-
-if picked_label and st.session_state.selected_stock != picked_label.split(" — ")[0].strip():
-    st.session_state.selected_stock = picked_label.split(" — ")[0].strip()
-    st.rerun()
-
-top_c1, top_c2 = st.columns([3, 1.3])
-with top_c1:
-    main_mode = st.radio("Mode", ["📈 Stocks", "🧭 Sectors"], horizontal=True, label_visibility="collapsed")
-with top_c2:
-    if main_mode == "📈 Stocks" and not st.session_state.selected_stock:
-        btn_label = "✖️ Hide Filters" if st.session_state.show_filters else "⚙️ Filters"
-        if st.button(btn_label, use_container_width=True):
-            st.session_state.show_filters = not st.session_state.show_filters
-            st.rerun()
-
-def render_stock_detail(sym, scan_df=None):
-    if st.button("⬅️ Back to Scanner"):
-        st.session_state.selected_stock = None
-        st.rerun()
-
-    company_name = sym
-    if not nse_master.empty and sym in nse_master["SYMBOL"].values:
-        company_name = nse_master[nse_master["SYMBOL"] == sym].iloc[0]["NAME OF COMPANY"]
-
+    except (OSError, ValueError):
+        return None
+        def render_stock_detail(sym):
+    st.button("⬅️ Back to Scanner", on_click=open_stock, args=(None,))
     with st.spinner(f"{sym} chart load ho raha hai..."):
-        daily_df = fetch_pro_chart_data(sym, interval="1d")
-        weekly_df = fetch_pro_chart_data(sym, interval="1wk")
-
-    if daily_df.empty:
-        st.error(f"**{sym}** ke liye NSE data nahi mila.")
+        daily, weekly = fetch_chart(sym, "1d"), fetch_chart(sym, "1wk")
+    if daily.empty:
+        st.error(f"**{sym}** ka data nahi mila. Thodi der baad try karein.")
         return
 
-    d_last = daily_df.iloc[-1]
-    d_prev = daily_df.iloc[-2] if len(daily_df) > 1 else d_last
-    cmp = float(d_last["Close"])
-    chg_1d = ((cmp - float(d_prev["Close"])) / float(d_prev["Close"])) * 100 if float(d_prev["Close"]) > 0 else 0.0
-    high_52w = float(daily_df["High"].tail(252).max())
-    from_52w = ((cmp - high_52w) / high_52w) * 100 if high_52w > 0 else 0.0
-
-    d_rsi = float(d_last["RSI"]) if not pd.isna(d_last["RSI"]) else 0.0
-    w_rsi = float(weekly_df.iloc[-1]["RSI"]) if (not weekly_df.empty and not pd.isna(weekly_df.iloc[-1]["RSI"])) else 0.0
-    chg_color = "#15803d" if chg_1d >= 0 else "#dc2626"
-
+    name = nse_master.loc[nse_master["SYMBOL"] == sym, "NAME OF COMPANY"]
+    cmp = float(daily["Close"].iloc[-1])
+    prev = float(daily["Close"].iloc[-2]) if len(daily) > 1 else cmp
+    chg = (cmp / prev - 1) * 100
+    from_high = (cmp / float(daily["High"].tail(252).max()) - 1) * 100
+    w_rsi = weekly["RSI"].iloc[-1] if not weekly.empty else np.nan
+    color = "#15803d" if chg >= 0 else "#dc2626"
     st.markdown(f"""
     <div class="sm-card">
-        <div style="display:flex; align-items:baseline; gap:10px; flex-wrap:wrap;">
-            <span style="font-size:24px; font-weight:800; color:#111827;">{sym}</span>
-            <span style="font-size:21px; font-weight:700; color:#111827;">₹{cmp:,.2f}</span>
-            <span style="font-size:15px; font-weight:700; color:{chg_color};">{chg_1d:+.2f}%</span>
-        </div>
-        <div style="font-size:13px; color:#6b7280; margin-top:2px;">{company_name}</div>
-        <div style="margin-top:6px;">
-            <span class="sm-pill" style="background:#fef3c7; color:#b45309;">1D: {chg_1d:+.1f}%</span>
-            <span class="sm-pill" style="background:#dcfce7; color:#15803d;">D: RSI {d_rsi:.1f}</span>
-            <span class="sm-pill" style="background:#e0f2fe; color:#0369a1;">W: RSI {w_rsi:.1f}</span>
-            <span class="sm-pill" style="background:#f3f4f6; color:#374151;">52W High: {from_52w:.1f}%</span>
-        </div>
-    </div>
-    """, unsafe_allow_html=True)
+      <b style="font-size:24px">{sym}</b> &nbsp; <b style="font-size:20px">₹{cmp:,.2f}</b>
+      <b style="color:{color}">{chg:+.2f}%</b>
+      <div style="font-size:13px;color:#6b7280">{name.iloc[0] if not name.empty else sym}</div>
+      <div style="font-size:13px">D RSI <b>{daily['RSI'].iloc[-1]:.1f}</b> • W RSI <b>{w_rsi:.1f}</b> • 52W High <b>{from_high:.1f}%</b></div>
+    </div>""", unsafe_allow_html=True)
 
-    c_tf1, c_tf2 = st.columns([1.2, 2])
-    with c_tf1:
-        tf_mode = st.radio("Interval", ["Daily", "Weekly"], horizontal=True, label_visibility="collapsed")
-    with c_tf2:
-        range_pick = st.radio("Range", ["3M", "6M", "12M", "2Y"], index=1, horizontal=True, label_visibility="collapsed")
+    c1, c2 = st.columns([1.2, 2])
+    tf = c1.radio("Interval", ["Daily", "Weekly"], horizontal=True, label_visibility="collapsed")
+    rng = c2.radio("Range", ["3M", "6M", "12M", "2Y"], index=1, horizontal=True, label_visibility="collapsed")
+    unit = "" if tf == "Daily" else "W"
+    mas = [("MA10", "10", "#0d9488"), ("MA21", "21", "#f59e0b"),
+           ("MA50", "50", "#3b82f6"), ("MA200", "200", "#9333ea")]
+    shown = [col.checkbox(label + unit, value=True) for col, (_, label, _) in zip(st.columns(4), mas)]
 
-    ma_c1, ma_c2, ma_c3, ma_c4 = st.columns(4)
-    show_10 = ma_c1.checkbox("10", value=True)
-    show_20 = ma_c2.checkbox("20", value=True)
-    show_50 = ma_c3.checkbox("50", value=True)
-    show_200 = ma_c4.checkbox("200", value=True)
-
-    full_df = daily_df if tf_mode == "Daily" else weekly_df
-    bars_map = {"3M": 65, "6M": 130, "12M": 252, "2Y": 504} if tf_mode == "Daily" else {"3M": 13, "6M": 26, "12M": 52, "2Y": 104}
-    chart_df = full_df.tail(bars_map[range_pick])
+    bars = {"3M": 65, "6M": 130, "12M": 252, "2Y": 504} if tf == "Daily" else {"3M": 13, "6M": 26, "12M": 52, "2Y": 104}
+    df = (daily if tf == "Daily" else weekly).tail(bars[rng])
+    if df.empty:
+        st.warning("Is interval ka data nahi mila.")
+        return
 
     fig = make_subplots(rows=2, cols=1, shared_xaxes=True, vertical_spacing=0.05, row_heights=[0.74, 0.26])
-    fig.add_trace(go.Candlestick(
-        x=chart_df.index,
-        open=chart_df["Open"],
-        high=chart_df["High"],
-        low=chart_df["Low"],
-        close=chart_df["Close"],
-        increasing_line_color="#16a34a",
-        increasing_fillcolor="#16a34a",
-        decreasing_line_color="#dc2626",
-        decreasing_fillcolor="#dc2626",
-        name=sym
-    ), row=1, col=1)
-
-    if show_10:
-        fig.add_trace(go.Scatter(x=chart_df.index, y=chart_df["MA10"], name="10 MA", line=dict(color="#0d9488", width=1.4)), row=1, col=1)
-    if show_20:
-        fig.add_trace(go.Scatter(x=chart_df.index, y=chart_df["MA20"], name="20 EMA", line=dict(color="#f59e0b", width=1.5)), row=1, col=1)
-    if show_50:
-        fig.add_trace(go.Scatter(x=chart_df.index, y=chart_df["MA50"], name="50 SMA", line=dict(color="#3b82f6", width=1.6)), row=1, col=1)
-    if show_200:
-        fig.add_trace(go.Scatter(x=chart_df.index, y=chart_df["MA200"], name="200 SMA", line=dict(color="#9333ea", width=1.7)), row=1, col=1)
-
+    fig.add_trace(go.Candlestick(x=df.index, open=df["Open"], high=df["High"], low=df["Low"], close=df["Close"],
+                                 increasing_line_color="#16a34a", decreasing_line_color="#dc2626", name=sym), row=1, col=1)
+    for on, (column, label, clr) in zip(shown, mas):
+        if on:
+            fig.add_trace(go.Scatter(x=df.index, y=df[column], name=label + unit, line=dict(color=clr, width=1.5)), row=1, col=1)
     fig.add_hline(y=cmp, line_dash="dash", line_color="#16a34a", line_width=1, row=1, col=1)
+    for column, clr in (("RSI", "#2563eb"), ("RSI_MA", "#f59e0b")):
+        fig.add_trace(go.Scatter(x=df.index, y=df[column], name=column, line=dict(color=clr, width=1.4)), row=2, col=1)
+    for level in (30, 50, 70):
+        fig.add_hline(y=level, line_dash="dot", line_color="#94a3b8", line_width=1, row=2, col=1)
+    fig.update_layout(height=640, dragmode="pan", hovermode="x unified", xaxis_rangeslider_visible=False,
+                      template="plotly_white", paper_bgcolor="#fff", margin=dict(l=8, r=55, t=20, b=10),
+                      legend=dict(orientation="h", y=1.01, yanchor="bottom"),
+                      yaxis=dict(side="right"), yaxis2=dict(side="right", range=[0, 100]))
+    if tf == "Daily":
+        missing = pd.date_range(df.index[0], df.index[-1]).difference(df.index)
+        fig.update_xaxes(rangebreaks=[dict(values=missing.strftime("%Y-%m-%d").tolist())])
+    st.plotly_chart(fig, use_container_width=True, config={"scrollZoom": True, "displaylogo": False})
+    st.caption(f"[Open in TradingView ↗](https://www.tradingview.com/chart/?symbol=NSE%3A{sym})")
 
-    fig.add_trace(go.Scatter(x=chart_df.index, y=chart_df["RSI"], name="RSI 14", line=dict(color="#2563eb", width=1.5)), row=2, col=1)
-    fig.add_trace(go.Scatter(x=chart_df.index, y=chart_df["RSI_MA"], name="RSI 14 MA", line=dict(color="#f59e0b", width=1.4)), row=2, col=1)
-    fig.add_hline(y=70, line_dash="dot", line_color="#cbd5e1", line_width=1, row=2, col=1)
-    fig.add_hline(y=50, line_dash="dash", line_color="#334155", line_width=1, row=2, col=1)
-    fig.add_hline(y=30, line_dash="dot", line_color="#cbd5e1", line_width=1, row=2, col=1)
 
-    fig.update_layout(
-        height=640,
-        dragmode="pan",
-        hovermode="x unified",
-        xaxis_rangeslider_visible=False,
-        template="plotly_white",
-        paper_bgcolor="#ffffff",
-        plot_bgcolor="#ffffff",
-        margin=dict(l=8, r=55, t=20, b=10),
-        legend=dict(orientation="h", yanchor="bottom", y=1.01, xanchor="left", x=0, font=dict(size=11)),
-        yaxis=dict(side="right", gridcolor="#f1f5f9"),
-        yaxis2=dict(side="right", range=[0, 100], gridcolor="#f1f5f9"),
-        xaxis=dict(gridcolor="#f8fafc"),
-        xaxis2=dict(gridcolor="#f8fafc"),
-    )
-
-    st.plotly_chart(
-        fig,
-        use_container_width=True,
-        config={"scrollZoom": True, "displaylogo": False, "modeBarButtonsToRemove": ["select2d", "lasso2d"]}
-    )
-    st.caption(f"💡 Chart par **drag karke move** aur **pinch/scroll karke zoom** kar sakte hain • [Open in TradingView ↗](https://www.tradingview.com/chart/?symbol=NSE%3A{sym})")
-
-data_payload = load_latest_scan()
-df_scan_all = pd.DataFrame(data_payload["stocks"]) if data_payload else None
-
-if st.session_state.selected_stock:
-    render_stock_detail(st.session_state.selected_stock, df_scan_all)
-
-elif main_mode == "🧭 Sectors":
+def render_sectors():
     st.subheader("🧭 NSE Sector Strength Leaderboard")
     if st.button("🔄 Refresh Sectors", type="primary"):
         fetch_sector_analysis.clear()
     with st.spinner("Sector indices analyze ho rahe hain..."):
-        sec_df = fetch_sector_analysis()
-    if not sec_df.empty:
-        c1, c2, c3 = st.columns(3)
-        c1.metric("Top Sector", sec_df.iloc[0]["Sector"])
-        c2.metric("Best 1M Return", f"{sec_df['1M (%)'].max()}%")
-        c3.metric("Strongest 1D", f"{sec_df['1D (%)'].max()}%")
-        fig = go.Figure(go.Bar(
-            x=sec_df["Sector"],
-            y=sec_df["1M (%)"],
-            marker=dict(color=sec_df["1M (%)"], colorscale=[[0, "#e11d48"], [0.5, "#7c3aed"], [1, "#3b82f6"]]),
-            text=[f"{v}%" for v in sec_df["1M (%)"]],
-            textposition="outside"
-        ))
-        fig.update_layout(
-            title="Sector 1-Month Performance (%)",
-            template="plotly_dark",
-            paper_bgcolor="rgba(0,0,0,0)",
-            plot_bgcolor="rgba(0,0,0,0)",
-            height=380
-        )
-        st.plotly_chart(fig, use_container_width=True)
-        st.dataframe(sec_df, use_container_width=True, hide_index=True)
+        sec = fetch_sector_analysis()
+    if sec.empty:
+        fetch_sector_analysis.clear()
+        st.warning("Sector data nahi mila. Refresh karein.")
+        return
+    c1, c2, c3 = st.columns(3)
+    c1.metric("Top Sector", sec.iloc[0]["Sector"])
+    c2.metric("Best 1M Return", f"{sec['1M (%)'].max()}%")
+    c3.metric("Strongest 1D", f"{sec['1D (%)'].max()}%")
+    fig = go.Figure(go.Bar(x=sec["Sector"], y=sec["1M (%)"], text=sec["1M (%)"], textposition="outside",
+                           marker=dict(color=sec["1M (%)"], colorscale="RdBu")))
+    fig.update_layout(title="Sector 1-Month Performance (%)", template="plotly_dark", height=380,
+                      paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)")
+    st.plotly_chart(fig, use_container_width=True)
+    st.dataframe(sec, use_container_width=True, hide_index=True)
 
-else:
-    if not data_payload:
-        st.info("⏳ `latest_scan.json` abhi repo mein generate nahi hui hai. GitHub Actions mein `daily_scan.yml` ko **Run workflow** karein!")
-        st.stop()
 
-    total_scanned = data_payload.get("total_scanned", len(df_scan_all))
-    updated_at = data_payload.get("updated_at", "Latest")
+def render_filters():
+    with st.container(border=True):
+        st.subheader("🎛️ Custom Filters")
+        st.button("🔄 Reset filters", on_click=reset_filters)
+        st.radio("Setup Focus", ["All Passed", "Just Broke Out", "Basing (Near High)"], key="setup_tab", horizontal=True)
+        cols = st.columns(3)
+        labels = {**{k: v[0] for k, v in FLAGS.items()}, **MA_FLAGS}
+        for i, (key, label) in enumerate(labels.items()):
+            cols[i % 3].checkbox(label, key=key)
+        a, b = st.columns(2)
+        a.slider("Near 52-week high (Within %)", 1.0, 35.0, step=0.5, key="near_52w_pct")
+        a.slider("Volume (Daily vs 20D Avg)", 0.5, 5.0, step=0.1, key="min_daily_vol")
+        a.slider("Min Avg Turnover (₹ Cr)", 0.0, 100.0, step=1.0, key="min_turnover")
+        a.slider("Min RS Rating", 1, 100, key="min_rs_rating")
+        a.slider("Daily RSI Range", 0.0, 100.0, step=1.0, key="d_rsi_range")
+        b.slider("Min 1D Change (%)", -10.0, 15.0, step=0.5, key="min_1d_chg")
+        b.slider("Min 1M Return (%)", -20.0, 50.0, step=1.0, key="min_1m_ret")
+        b.slider("% From 50MA Range", -15.0, 50.0, step=1.0, key="from_50ma_range")
+        b.slider("Min Gap Up (%)", -10.0, 10.0, step=0.5, key="min_gap_pct")
+        b.slider("Weekly RSI Range", 0.0, 100.0, step=1.0, key="w_rsi_range")
 
+
+def apply_filters(df):
+    s = st.session_state
+    lo, hi = s.from_50ma_range
+    df = df[(df["pct_below_52w"] <= s.near_52w_pct) & (df["Daily Vol"] >= s.min_daily_vol)
+            & (df["RS (100)"] >= s.min_rs_rating) & (df["1D (%)"] >= s.min_1d_chg)
+            & (df["1M (%)"] >= s.min_1m_ret) & df["From 50MA (%)"].between(lo, hi)]
+    if s.setup_tab == "Just Broke Out":
+        df = df[df["is_fresh_bo"]]
+    elif s.setup_tab == "Basing (Near High)":
+        df = df[~df["is_fresh_bo"]]
+    for key, (label, col) in FLAGS.items():
+        if s[key]:
+            if col in df:
+                df = df[df[col].fillna(False).astype(bool)]
+            else:
+                st.warning(f"'{label}' ka data scan file me nahi hai. Scan dobara chalayein.")
+    if s.only_ema_stack:
+        df = df[(df["Price (₹)"] > df["EMA21"]) & (df["EMA21"] > df["MA50"]) & (df["MA50"] > df["MA200"])]
+    if s.only_above_all_ma:
+        df = df[(df["Price (₹)"] > df[["EMA21", "MA50", "MA200"]].max(axis=1))]
+    if "Turnover (Cr)" in df:
+        df = df[df["Turnover (Cr)"] >= s.min_turnover]
+    # RSI / gap filters apply only when moved from default, so missing values are not dropped
+    if "Gap (%)" in df and s.min_gap_pct > -10:
+        df = df[df["Gap (%)"] >= s.min_gap_pct]
+    for col, rng in (("d_rsi", s.d_rsi_range), ("w_rsi", s.w_rsi_range)):
+        if col in df and tuple(rng) != (0.0, 100.0):
+            df = df[df[col].between(*rng)]
+    return df.sort_values(["RS (100)", "Daily Vol"], ascending=False).reset_index(drop=True)
+
+
+def render_scanner(payload):
+    if not payload or not payload.get("stocks"):
+        st.info("⏳ `latest_scan.json` nahi mili. GitHub Actions me scan workflow chalayein.")
+        return
     if st.session_state.show_filters:
-        with st.container(border=True):
-            f_hdr1, f_hdr2 = st.columns([3, 1])
-            with f_hdr1:
-                st.subheader("🎛️ Custom Filters — Build your own setup")
-            with f_hdr2:
-                if st.button("🔄 Reset filters", use_container_width=True):
-                    reset_filters()
-                    st.rerun()
+        render_filters()
 
-            st.markdown("**Setups & Signals**")
-            fc1, fc2, fc3 = st.columns(3)
-            with fc1:
-                st.session_state.setup_tab = st.radio(
-                    "Setup Focus",
-                    ["All Passed", "Just Broke Out", "Basing (Near High)"],
-                    index=["All Passed", "Just Broke Out", "Basing (Near High)"].index(st.session_state.setup_tab)
-                )
-            with fc2:
-                st.session_state.only_stage2 = st.checkbox("Stage 2 (Trend)", value=st.session_state.only_stage2)
-                st.session_state.only_pocket_pivot = st.checkbox("Pocket Pivot", value=st.session_state.only_pocket_pivot)
-            with fc3:
-                st.session_state.only_above_21ema = st.checkbox("Above 21 EMA", value=st.session_state.only_above_21ema)
-                st.session_state.only_ema_stack = st.checkbox("EMA Stack (Price>21>50>200)", value=st.session_state.only_ema_stack)
-                st.session_state.only_above_all_ma = st.checkbox("Above All MAs (21, 50, 200)", value=st.session_state.only_above_all_ma)
+    updated = payload.get("updated_at", "Latest")
+    st.caption(f"🟢 Last Auto-Scan: **{updated}**")
+    try:
+        when = datetime.strptime(updated, "%d %b %Y, %I:%M %p IST")
+        now = datetime.now(timezone(timedelta(hours=5, minutes=30))).replace(tzinfo=None)
+        if now - when > timedelta(days=4):
+            st.warning("⚠️ Scan data 4 din se purana hai.")
+    except ValueError:
+        pass
 
-            st.markdown("**Pro Signals & Momentum**")
-            pc1, pc2, pc3 = st.columns(3)
-            with pc1:
-                st.session_state.only_darvas = st.checkbox("Darvas Box BO", value=st.session_state.only_darvas)
-                st.session_state.only_fractal = st.checkbox("Fractal Breakout", value=st.session_state.only_fractal)
-            with pc2:
-                st.session_state.only_dpivot = st.checkbox("Crossed D-Pivot", value=st.session_state.only_dpivot)
-                st.session_state.only_ema_cross = st.checkbox("10/20 EMA Cross", value=st.session_state.only_ema_cross)
-            with pc3:
-                st.session_state.only_d_rsi_ma = st.checkbox("Daily RSI > MA", value=st.session_state.only_d_rsi_ma)
-                st.session_state.min_gap_pct = st.slider("Min Gap Up (%)", -10.0, 10.0, float(st.session_state.min_gap_pct), 0.5)
+    all_df = pd.DataFrame(payload["stocks"])
+    df = apply_filters(all_df)
+    m = st.columns(4)
+    m[0].metric("Scanned", payload.get("total_scanned", len(all_df)))
+    m[1].metric("Matches", len(df))
+    m[2].metric("Breakouts", int(df["is_fresh_bo"].sum()))
+    m[3].metric("Pocket Pivots", int(df["is_pocket_pivot"].sum()))
+    if df.empty:
+        st.warning("Koi stock match nahi hua. Filters thode loose karein.")
+        return
 
-            rs1, rs2 = st.columns(2)
-            with rs1:
-                st.session_state.d_rsi_range = st.slider("Daily RSI Range", 0.0, 100.0, tuple(st.session_state.d_rsi_range), 1.0)
-            with rs2:
-                st.session_state.w_rsi_range = st.slider("Weekly RSI Range", 0.0, 100.0, tuple(st.session_state.w_rsi_range), 1.0)
+    with st.expander("📋 Copy Tickers for TradingView"):
+        st.code(", ".join("NSE:" + s for s in df["Symbol"]), language="text")
 
-            st.markdown("**Trend, Volume & Return**")
-            sl1, sl2 = st.columns(2)
-            with sl1:
-                st.session_state.near_52w_pct = st.slider("Near 52-week high (Within %)", 1.0, 35.0, float(st.session_state.near_52w_pct), 0.5)
-                st.session_state.min_daily_vol = st.slider("Volume Expansion (Daily vs 20D Avg)", 0.5, 5.0, float(st.session_state.min_daily_vol), 0.1)
-                st.session_state.min_rs_rating = st.slider("Min RS Rating (1–100)", 1, 100, int(st.session_state.min_rs_rating), 1)
-            with sl2:
-                st.session_state.min_1d_chg = st.slider("Min 1D Change (%)", -10.0, 15.0, float(st.session_state.min_1d_chg), 0.5)
-                st.session_state.min_1m_ret = st.slider("Min 1M Return (%)", -20.0, 50.0, float(st.session_state.min_1m_ret), 1.0)
-                st.session_state.from_50ma_range = st.slider("% From 50MA Range", -15.0, 50.0, tuple(st.session_state.from_50ma_range), 1.0)
-
-            if st.button("✅ Show matches", type="primary", use_container_width=True):
-                st.session_state.show_filters = False
+    if st.radio("View", ["📱 Cards", "📊 Table"], horizontal=True) == "📱 Cards":
+        badges = [("is_fresh_bo", "bo", "🔥 52W Breakout"), ("is_pocket_pivot", "pp", "⚡ Pocket Pivot"),
+                  ("is_stage2", "s2", "Stage 2"), ("above_21", "ema", "Above 21 EMA")]
+        for _, r in df.head(st.session_state.card_limit).iterrows():
+            tags = "".join(f'<span class="badge badge-{css}">{text}</span>' for col, css, text in badges if r[col])
+            if r["Daily Vol"] >= 10:
+                tags += '<span class="badge badge-bo">⚠️ Volume outlier</span>'
+            clr = "#6ee7b7" if r["1D (%)"] >= 0 else "#fda4af"
+            st.markdown(f"""
+            <div class="stock-card">
+              <b style="font-size:18px">{r['Symbol']}</b>
+              <span class="rs-box" style="float:right">RS {int(r['RS (100)'])} ({int(r['RS Δ']):+d})</span>
+              <div>{tags}</div>
+              <div style="margin-top:8px;font-size:13px">₹{r['Price (₹)']} (<span style="color:{clr}">{r['1D (%)']:+}%</span>)
+              • Vol <b>{r['Daily Vol']}x</b> • 52W <b>-{r['pct_below_52w']}%</b></div>
+            </div>""", unsafe_allow_html=True)
+            st.button(f"📊 Open {r['Symbol']} Chart", key=f"btn_{r['Symbol']}", use_container_width=True,
+                      on_click=open_stock, args=(r["Symbol"],))
+        if len(df) > st.session_state.card_limit:
+            if st.button("⬇️ Load more", use_container_width=True):
+                st.session_state.card_limit += 40
                 st.rerun()
-
-    st.caption(f"🟢 Last Auto-Scan: **{updated_at}**")
-
-    lo_50, hi_50 = st.session_state.from_50ma_range
-    df_f = df_scan_all[
-        (df_scan_all["pct_below_52w"] <= st.session_state.near_52w_pct) &
-        (df_scan_all["Daily Vol"] >= st.session_state.min_daily_vol) &
-        (df_scan_all["RS (100)"] >= st.session_state.min_rs_rating) &
-        (df_scan_all["1D (%)"] >= st.session_state.min_1d_chg) &
-        (df_scan_all["1M (%)"] >= st.session_state.min_1m_ret) &
-        (df_scan_all["From 50MA (%)"] >= lo_50) &
-        (df_scan_all["From 50MA (%)"] <= hi_50)
-    ]
-    if st.session_state.setup_tab == "Just Broke Out":
-        df_f = df_f[df_f["is_fresh_bo"]]
-    elif st.session_state.setup_tab == "Basing (Near High)":
-        df_f = df_f[~df_f["is_fresh_bo"]]
-    if st.session_state.only_stage2:
-        df_f = df_f[df_f["is_stage2"]]
-    if st.session_state.only_above_21ema:
-        df_f = df_f[df_f["above_21"]]
-    if st.session_state.only_pocket_pivot:
-        df_f = df_f[df_f["is_pocket_pivot"]]
-    if st.session_state.only_ema_stack:
-        df_f = df_f[(df_f["Price (₹)"] > df_f["EMA21"]) & (df_f["EMA21"] > df_f["MA50"]) & (df_f["MA50"] > df_f["MA200"])]
-    if st.session_state.only_above_all_ma:
-        df_f = df_f[(df_f["Price (₹)"] > df_f["EMA21"]) & (df_f["Price (₹)"] > df_f["MA50"]) & (df_f["Price (₹)"] > df_f["MA200"])]
-
-    if "is_darvas_bo" in df_f.columns and st.session_state.only_darvas:
-        df_f = df_f[df_f["is_darvas_bo"]]
-    if "is_fractal_bo" in df_f.columns and st.session_state.only_fractal:
-        df_f = df_f[df_f["is_fractal_bo"]]
-    if "is_dpivot_cross" in df_f.columns and st.session_state.only_dpivot:
-        df_f = df_f[df_f["is_dpivot_cross"]]
-    if "is_ema_cross_10_20" in df_f.columns and st.session_state.only_ema_cross:
-        df_f = df_f[df_f["is_ema_cross_10_20"]]
-    if "d_rsi_above_ma" in df_f.columns and st.session_state.only_d_rsi_ma:
-        df_f = df_f[df_f["d_rsi_above_ma"]]
-    if "Gap (%)" in df_f.columns:
-        df_f = df_f[df_f["Gap (%)"] >= st.session_state.min_gap_pct]
-    if "d_rsi" in df_f.columns:
-        d_lo, d_hi = st.session_state.d_rsi_range
-        df_f = df_f[(df_f["d_rsi"] >= d_lo) & (df_f["d_rsi"] <= d_hi)]
-    if "w_rsi" in df_f.columns:
-        w_lo, w_hi = st.session_state.w_rsi_range
-        df_f = df_f[(df_f["w_rsi"] >= w_lo) & (df_f["w_rsi"] <= w_hi)]
-
-    df_f = df_f.sort_values(by=["RS (100)", "Daily Vol"], ascending=[False, False]).reset_index(drop=True)
-
-    m1, m2, m3, m4 = st.columns(4)
-    m1.metric("Scanned", total_scanned)
-    m2.metric("Matches", len(df_f))
-    m3.metric("Breakouts", int(df_f["is_fresh_bo"].sum()) if not df_f.empty else 0)
-    m4.metric("Pocket Pivots", int(df_f["is_pocket_pivot"].sum()) if not df_f.empty else 0)
-
-    if not df_f.empty:
-        with st.expander("📋 Copy Tickers for TradingView"):
-            tickers_str = ", ".join([f"NSE:{s}" for s in df_f["Symbol"].tolist()])
-            st.code(tickers_str, language="text")
-
-        view_style = st.radio("View", ["📱 Card View (Mobile)", "📊 Table View"], horizontal=True)
-        if view_style == "📱 Card View (Mobile)":
-            for _, r in df_f.head(40).iterrows():
-                badges = ""
-                if r["is_fresh_bo"]:
-                    badges += '<span class="badge badge-bo">🔥 52W Breakout</span>'
-                if r["is_pocket_pivot"]:
-                    badges += '<span class="badge badge-pp">⚡ Pocket Pivot</span>'
-                if r["is_stage2"]:
-                    badges += '<span class="badge badge-s2">Stage 2</span>'
-                if r["above_21"]:
-                    badges += '<span class="badge badge-ema">Above 21 EMA</span>'
-                c_color = "#6ee7b7" if r["1D (%)"] >= 0 else "#fda4af"
-                st.markdown(f"""
-                <div class="stock-card">
-                    <div style="display:flex; justify-content:space-between; align-items:center;">
-                        <span style="font-size:18px; font-weight:700; color:#fff;">{r['Symbol']}</span>
-                        <span class="rs-box">RS {int(r['RS (100)'])} ({int(r['RS Δ']):+d})</span>
-                    </div>
-                    <div>{badges}</div>
-                    <div style="display:flex; justify-content:space-between; margin-top:10px; font-size:13px; color:#e2e8f0;">
-                        <span>Price: <b>₹{r['Price (₹)']}</b> (<span style="color:{c_color};">{r['1D (%)']:+}%</span>)</span>
-                        <span>Vol: <b>{r['Daily Vol']}x</b></span>
-                        <span>52W: <b>-{r['pct_below_52w']}%</b></span>
-                    </div>
-                </div>
-                """, unsafe_allow_html=True)
-                if st.button(f"📊 Open {r['Symbol']} Chart", key=f"btn_{r['Symbol']}", use_container_width=True):
-                    st.session_state.selected_stock = r["Symbol"]
-                    st.rerun()
-        else:
-            show_cols = ["Symbol", "Price (₹)", "1D (%)", "RS (100)", "RS Δ", "Daily Vol", "1M (%)", "From 50MA (%)", "ATR (%)", "MA (21/50/200)"]
-            event = st.dataframe(df_f[show_cols], use_container_width=True, hide_index=True, on_select="rerun", selection_mode="single-row", key="pro_table")
-            if event and event.selection and event.selection.rows:
-                idx = event.selection.rows[0]
-                st.session_state.selected_stock = df_f.iloc[idx]["Symbol"]
-                st.rerun()
-
-        csv = df_f.to_csv(index=False).encode("utf-8")
-        st.download_button("⬇️ Download CSV", csv, "technofunda_pro_scan.csv", "text/csv", use_container_width=True)
     else:
-        st.warning("Abhi ke filters par koi stock match nahi hua. Upar **⚙️ Filters** button dabakar filters thode loose karein.")
-        
+        cols = ["Symbol", "Price (₹)", "1D (%)", "RS (100)", "RS Δ", "Daily Vol", "Turnover (Cr)",
+                "1M (%)", "From 50MA (%)", "ATR (%)", "MA (21/50/200)"]
+        event = st.dataframe(df[[c for c in cols if c in df]], use_container_width=True, hide_index=True,
+                             on_select="rerun", selection_mode="single-row", key="pro_table")
+        if event.selection.rows:
+            open_stock(df.iloc[event.selection.rows[0]]["Symbol"])
+            st.rerun()
+
+    st.download_button("⬇️ Download CSV", df.to_csv(index=False).encode("utf-8"),
+                       "technofunda_pro_scan.csv", "text/csv", use_container_width=True)
+
+
+nse_master = get_nse_master()
+s1, s2 = st.columns([4.5, 1])
+s1.selectbox("Search Stock", nse_master["LABEL"].tolist(), index=None, key="search_box",
+             on_change=open_from_search, label_visibility="collapsed",
+             placeholder="🔎 Ticker ya company name likhein...")
+s2.button("Open Chart", type="primary", use_container_width=True, on_click=open_from_search)
+
+t1, t2 = st.columns([3, 1.3])
+mode = t1.radio("Mode", ["📈 Stocks", "🧭 Sectors"], horizontal=True, label_visibility="collapsed")
+if mode == "📈 Stocks" and not st.session_state.selected_stock:
+    if t2.button("✖️ Hide Filters" if st.session_state.show_filters else "⚙️ Filters", use_container_width=True):
+        st.session_state.show_filters = not st.session_state.show_filters
+        st.rerun()
+
+if st.session_state.selected_stock:
+    render_stock_detail(st.session_state.selected_stock)
+elif mode == "🧭 Sectors":
+    render_sectors()
+else:
+    render_scanner(load_latest_scan())
+    
