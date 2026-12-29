@@ -64,6 +64,11 @@ def analyse(sym, hist):
 
     return {
         "Symbol": sym,
+        **{f"dma{n}": bool(cmp > c.iloc[-n:].mean()) for n in (20, 50, 100, 200)},
+        "advance": bool(cmp > prev),
+        "decline": bool(cmp < prev),
+        "new_high": bool(h.iloc[-1] >= high_52w),
+        "new_low": bool(l.iloc[-1] <= l.iloc[-252:].min()),
         "Price (₹)": round(cmp, 2),
         "1D (%)": round(pct(cmp, prev), 2),
         "pct_below_52w": round(below, 2),
@@ -145,11 +150,13 @@ def main():
     for new, raw in (("RS (100)", "Raw_RS"), ("RS_Old", "Raw_RS_Old")):
         df[new] = (df[raw].rank(pct=True) * 100).round().astype(int).clip(1, 100)
     df["RS Δ"] = df["RS (100)"] - df["RS_Old"]
-    save = df[df["pct_below_52w"] <= 35].drop(columns=["Raw_RS", "Raw_RS_Old", "RS_Old"])
+    flags = ["dma20", "dma50", "dma100", "dma200", "advance", "decline", "new_high", "new_low"]
+    breadth = {"total": len(df), **{k: int(df[k].sum()) for k in flags}}
+    save = df[df["pct_below_52w"] <= 35].drop(columns=["Raw_RS", "Raw_RS_Old", "RS_Old", *flags])
     save = save.sort_values(["RS (100)", "Daily Vol"], ascending=False).reset_index(drop=True)
 
     scan_time = datetime.now(IST).strftime("%d %b %Y, %I:%M %p IST")
-    payload = {"updated_at": scan_time, "total_scanned": len(df),
+    payload = {"updated_at": scan_time, "total_scanned": len(df), "breadth": breadth,
                "stocks": json.loads(save.to_json(orient="records"))}
     with open("latest_scan.json", "w", encoding="utf-8") as f:
         json.dump(payload, f)
@@ -161,3 +168,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+    
