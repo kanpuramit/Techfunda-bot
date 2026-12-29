@@ -299,7 +299,49 @@ def render_stock_detail(sym):
     st.caption(f"[Open in TradingView ↗](https://www.tradingview.com/chart/?symbol=NSE%3A{sym})")
 
 
+def render_breadth():
+    payload = load_latest_scan() or {}
+    b = payload.get("breadth")
+    if not b or not b.get("total"):
+        st.info("Market breadth ke liye nayi auto_scan.py se scan dobara chalayein.")
+        return
+    total = b["total"]
+    pct = {k: v / total * 100 for k, v in b.items() if k != "total"}
+    moved = b["advance"] + b["decline"]
+    extremes = b["new_high"] + b["new_low"]
+    parts = [pct["dma20"], pct["dma50"], pct["dma200"],
+             b["advance"] / moved * 100 if moved else 50,
+             b["new_high"] / extremes * 100 if extremes else 50]
+    score = round(sum(parts) / len(parts))
+    zones = [(0, 25, "😱 Extreme Fear", "#fca5a5"), (25, 45, "😟 Fear", "#fdba74"),
+             (45, 55, "😐 Neutral", "#fde68a"), (55, 75, "🙂 Greed", "#bbf7d0"),
+             (75, 100, "🤑 Extreme Greed", "#4ade80")]
+    mood = next(name for lo, hi, name, _ in zones if score < hi or hi == 100)
+
+    st.subheader(f"Fear & Greed: {mood}")
+    gauge = go.Figure(go.Indicator(mode="gauge+number", value=score, gauge={
+        "axis": {"range": [0, 100]}, "bar": {"color": "#312e81", "thickness": 0.25},
+        "steps": [{"range": [lo, hi], "color": color} for lo, hi, _, color in zones]}))
+    gauge.update_layout(height=250, margin=dict(l=30, r=30, t=30, b=10), paper_bgcolor="rgba(0,0,0,0)")
+    st.plotly_chart(gauge, use_container_width=True, config={"staticPlot": True})
+    st.caption(f"Ye is app ka apna indicator hai, scan: {payload.get('updated_at', '')}")
+
+    st.subheader("📊 Market Breadth")
+    for n in (20, 50, 100, 200):
+        above = b[f"dma{n}"]
+        share = pct[f"dma{n}"]
+        st.markdown(f"""
+        <div class="stock-card"><b>{n} DMA</b>
+          <div style="font-size:13px">🟢 Upar <b>{above}</b> ({share:.0f}%) • 🔴 Niche/barabar <b>{total - above}</b> ({100 - share:.0f}%)</div>
+          <div style="background:#fecaca;border-radius:6px;height:9px">
+            <div style="width:{share:.1f}%;background:#4ade80;border-radius:6px;height:9px"></div></div>
+        </div>""", unsafe_allow_html=True)
+    st.markdown(f"Advance **{b['advance']}** • Decline **{b['decline']}** • "
+                f"52W High **{b['new_high']}** • 52W Low **{b['new_low']}**")
+
+
 def render_sectors():
+    render_breadth()
     st.subheader("🧭 NSE Sector Strength Leaderboard")
     if st.button("🔄 Refresh Sectors", type="primary"):
         fetch_sector_analysis.clear()
