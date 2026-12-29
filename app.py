@@ -219,6 +219,14 @@ DEFAULTS = {
     "only_ema_stack": False,
     "only_above_all_ma": False,
     "only_pocket_pivot": False,
+    "only_darvas": False,
+    "only_fractal": False,
+    "only_dpivot": False,
+    "only_ema_cross": False,
+    "only_d_rsi_ma": False,
+    "min_gap_pct": -10.0,
+    "d_rsi_range": (0.0, 100.0),
+    "w_rsi_range": (0.0, 100.0),
 }
 for k, v in DEFAULTS.items():
     if k not in st.session_state:
@@ -228,6 +236,7 @@ def reset_filters():
     for k, v in DEFAULTS.items():
         if k not in ("selected_stock", "show_filters"):
             st.session_state[k] = v
+
 nse_master = get_nse_master()
 search_options = nse_master["LABEL"].tolist() if not nse_master.empty else []
 
@@ -443,7 +452,25 @@ else:
                 st.session_state.only_ema_stack = st.checkbox("EMA Stack (Price>21>50>200)", value=st.session_state.only_ema_stack)
                 st.session_state.only_above_all_ma = st.checkbox("Above All MAs (21, 50, 200)", value=st.session_state.only_above_all_ma)
 
-            st.markdown("**Trend, Volume & Momentum**")
+            st.markdown("**Pro Signals & Momentum**")
+            pc1, pc2, pc3 = st.columns(3)
+            with pc1:
+                st.session_state.only_darvas = st.checkbox("Darvas Box BO", value=st.session_state.only_darvas)
+                st.session_state.only_fractal = st.checkbox("Fractal Breakout", value=st.session_state.only_fractal)
+            with pc2:
+                st.session_state.only_dpivot = st.checkbox("Crossed D-Pivot", value=st.session_state.only_dpivot)
+                st.session_state.only_ema_cross = st.checkbox("10/20 EMA Cross", value=st.session_state.only_ema_cross)
+            with pc3:
+                st.session_state.only_d_rsi_ma = st.checkbox("Daily RSI > MA", value=st.session_state.only_d_rsi_ma)
+                st.session_state.min_gap_pct = st.slider("Min Gap Up (%)", -10.0, 10.0, float(st.session_state.min_gap_pct), 0.5)
+
+            rs1, rs2 = st.columns(2)
+            with rs1:
+                st.session_state.d_rsi_range = st.slider("Daily RSI Range", 0.0, 100.0, tuple(st.session_state.d_rsi_range), 1.0)
+            with rs2:
+                st.session_state.w_rsi_range = st.slider("Weekly RSI Range", 0.0, 100.0, tuple(st.session_state.w_rsi_range), 1.0)
+
+            st.markdown("**Trend, Volume & Return**")
             sl1, sl2 = st.columns(2)
             with sl1:
                 st.session_state.near_52w_pct = st.slider("Near 52-week high (Within %)", 1.0, 35.0, float(st.session_state.near_52w_pct), 0.5)
@@ -484,6 +511,25 @@ else:
         df_f = df_f[(df_f["Price (₹)"] > df_f["EMA21"]) & (df_f["EMA21"] > df_f["MA50"]) & (df_f["MA50"] > df_f["MA200"])]
     if st.session_state.only_above_all_ma:
         df_f = df_f[(df_f["Price (₹)"] > df_f["EMA21"]) & (df_f["Price (₹)"] > df_f["MA50"]) & (df_f["Price (₹)"] > df_f["MA200"])]
+
+    if "is_darvas_bo" in df_f.columns and st.session_state.only_darvas:
+        df_f = df_f[df_f["is_darvas_bo"]]
+    if "is_fractal_bo" in df_f.columns and st.session_state.only_fractal:
+        df_f = df_f[df_f["is_fractal_bo"]]
+    if "is_dpivot_cross" in df_f.columns and st.session_state.only_dpivot:
+        df_f = df_f[df_f["is_dpivot_cross"]]
+    if "is_ema_cross_10_20" in df_f.columns and st.session_state.only_ema_cross:
+        df_f = df_f[df_f["is_ema_cross_10_20"]]
+    if "d_rsi_above_ma" in df_f.columns and st.session_state.only_d_rsi_ma:
+        df_f = df_f[df_f["d_rsi_above_ma"]]
+    if "Gap (%)" in df_f.columns:
+        df_f = df_f[df_f["Gap (%)"] >= st.session_state.min_gap_pct]
+    if "d_rsi" in df_f.columns:
+        d_lo, d_hi = st.session_state.d_rsi_range
+        df_f = df_f[(df_f["d_rsi"] >= d_lo) & (df_f["d_rsi"] <= d_hi)]
+    if "w_rsi" in df_f.columns:
+        w_lo, w_hi = st.session_state.w_rsi_range
+        df_f = df_f[(df_f["w_rsi"] >= w_lo) & (df_f["w_rsi"] <= w_hi)]
 
     df_f = df_f.sort_values(by=["RS (100)", "Daily Vol"], ascending=[False, False]).reset_index(drop=True)
 
