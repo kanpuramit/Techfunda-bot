@@ -65,6 +65,12 @@ div[data-testid="stDataFrame"] {{
   margin-top: 0.6rem !important;
   position: relative;
   z-index: 1;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid {card_border};
+}}
+div[data-testid="stDataFrame"] canvas {{
+  filter: {"invert(0.92) hue-rotate(180deg)" if DARK else "none"};
 }}
 div[data-testid="stElementToolbar"] {{
   top: 0px !important;
@@ -134,11 +140,10 @@ footer {{visibility: hidden;}}
 """, unsafe_allow_html=True)
 
 if os.path.exists("logo.png"):
-    logo_col, title_col, theme_col = st.columns([1, 6, 1.8])
-    logo_col.image("logo.png", width=50)
-    title_col.title(APP_NAME)
+    logo_col, theme_col = st.columns([6.5, 1.8])
+    logo_col.image("logo.png", width=210)
 else:
-    title_col, theme_col = st.columns([7, 1.8])
+    title_col, theme_col = st.columns([6.5, 1.8])
     title_col.title(f"📈 {APP_NAME}")
 if theme_col.button("☀️ Light" if DARK else "🌙 Dark", use_container_width=True, key="theme_toggle"):
     st.session_state.dark_mode = not st.session_state.dark_mode
