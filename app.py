@@ -140,13 +140,11 @@ footer {{visibility: hidden;}}
 """, unsafe_allow_html=True)
 
 title_col, theme_col = st.columns([6.5, 1.8])
-title_grad = "linear-gradient(90deg, #38bdf8, #818cf8, #c084fc)" if DARK else "linear-gradient(90deg, #1d4ed8, #4f46e5, #7c3aed)"
-title_col.markdown(f"""
-<div style="font-size:1.75rem;font-weight:900;letter-spacing:1.2px;
-background:{title_grad};-webkit-background-clip:text;-webkit-text-fill-color:transparent;
-line-height:1.2;margin-top:2px;">
-  {APP_NAME}
-</div>""", unsafe_allow_html=True)
+if DARK:
+    title_html = f'<div style="font-size:1.7rem;font-weight:900;letter-spacing:1.2px;color:#38bdf8 !important;text-shadow:0 0 12px rgba(56,189,248,0.45);line-height:1.2;margin-top:2px;">{APP_NAME}</div>'
+else:
+    title_html = f'<div style="font-size:1.7rem;font-weight:900;letter-spacing:1.2px;color:#3730a3 !important;text-shadow:0 1px 0 rgba(255,255,255,0.8);line-height:1.2;margin-top:2px;">{APP_NAME}</div>'
+title_col.markdown(title_html, unsafe_allow_html=True)
 if theme_col.button("☀️ Light" if DARK else "🌙 Dark", use_container_width=True, key="theme_toggle"):
     st.session_state.dark_mode = not st.session_state.dark_mode
     st.rerun()
