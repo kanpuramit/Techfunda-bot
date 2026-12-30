@@ -15,87 +15,134 @@ APP_NAME = "TECHNO SCANNER"  # naam yahan badlein
 
 st.set_page_config(page_title=APP_NAME, page_icon="logo.png" if os.path.exists("logo.png") else "📈", layout="wide")
 
-st.markdown("""
+st.session_state.setdefault("dark_mode", False)
+DARK = st.session_state.dark_mode
+
+if DARK:
+    bg = "linear-gradient(160deg,#0b1120 0%,#111827 55%,#1e1b4b 100%)"
+    text = "#f8fafc"
+    subtext = "#94a3b8"
+    card_bg = "#1e293b"
+    card_border = "#334155"
+    btn_bg = "#1e293b"
+    btn_border = "#475569"
+    btn_text = "#f8fafc"
+    select_bg = "#1e293b"
+    m_blue, m_green, m_red, m_yellow = "#1e3a8a", "#064e3b", "#881337", "#78350f"
+    m_label_clr, m_val_clr = "#cbd5e1", "#ffffff"
+    title_clr = "#a5b4fc"
+else:
+    bg = "linear-gradient(160deg,#eef6ff 0%,#f5f0ff 50%,#fff4ec 100%)"
+    text = "#0f172a"
+    subtext = "#334155"
+    card_bg = "#ffffff"
+    card_border = "#e2e8f0"
+    btn_bg = "#ffffff"
+    btn_border = "#cbd5e1"
+    btn_text = "#0f172a"
+    select_bg = "#ffffff"
+    m_blue, m_green, m_red, m_yellow = "#e0f2fe", "#dcfce7", "#ffe4e6", "#fef3c7"
+    m_label_clr, m_val_clr = "#334155", "#0f172a"
+    title_clr = "#4338ca"
+
+st.markdown(f"""
 <style>
-.block-container {padding-top: 1.1rem !important; padding-bottom: 1rem !important; max-width: 100%;}
-div[data-testid="stVerticalBlock"] {gap: 0.4rem !important;}
-.stApp {background:linear-gradient(160deg,#eef6ff 0%,#f5f0ff 50%,#fff4ec 100%); color:#0f172a;}
-header[data-testid="stHeader"] {background:transparent; height: 1.8rem;}
-h1,h2,h3,label,p,.stCaption,div[data-testid="stMetricValue"],div[data-testid="stMetricLabel"] {color:#0f172a !important;}
-h1 {color:#4338ca !important; padding: 0 !important; margin: 0 !important; font-size: 1.7rem !important;}
-.stCaption {margin-top: -0.25rem !important; margin-bottom: 0.2rem !important;}
-.stButton > button, .stDownloadButton > button {background:#fff; color:#0f172a; border:1px solid #cbd5e1; border-radius:8px; padding: 0.35rem 0.5rem; min-height: 2.2rem;}
-.stButton > button[kind="primary"] {background:linear-gradient(90deg,#6366f1,#0ea5e9); border:none;}
-.stButton > button[kind="primary"] p {color:#fff !important;}
-.stDownloadButton > button {background:#ecfdf5; border-color:#a7f3d0;}
-div[data-baseweb="select"] > div {background:#fff; color:#0f172a;}
+.block-container {{padding-top: 3.1rem !important; padding-bottom: 1rem !important; max-width: 100%;}}
+div[data-testid="stVerticalBlock"] {{gap: 0.4rem !important;}}
+.stApp {{background:{bg}; color:{text};}}
+header[data-testid="stHeader"] {{background:transparent; height: 2.6rem;}}
+h1,h2,h3,label,p,.stCaption,div[data-testid="stMetricValue"],div[data-testid="stMetricLabel"] {{color:{text} !important;}}
+h1 {{color:{title_clr} !important; padding: 0 !important; margin: 0 !important; font-size: 1.6rem !important;}}
+.stCaption {{margin-top: -0.2rem !important; margin-bottom: 0.2rem !important; color:{subtext} !important;}}
+.stButton > button, .stDownloadButton > button {{background:{btn_bg}; color:{btn_text}; border:1px solid {btn_border}; border-radius:8px; padding: 0.35rem 0.5rem; min-height: 2.2rem;}}
+.stButton > button[kind="primary"] {{background:linear-gradient(90deg,#6366f1,#0ea5e9); border:none;}}
+.stButton > button[kind="primary"] p {{color:#fff !important;}}
+.stDownloadButton > button {{background:{"#064e3b" if DARK else "#ecfdf5"}; border-color:{"#059669" if DARK else "#a7f3d0"};}}
+div[data-baseweb="select"] > div {{background:{select_bg}; color:{text}; border-color:{btn_border};}}
+
+/* Fix dataframe floating toolbar overlapping buttons on mobile */
+div[data-testid="stDataFrame"] {{
+  margin-top: 0.6rem !important;
+  position: relative;
+  z-index: 1;
+}}
+div[data-testid="stElementToolbar"] {{
+  top: 0px !important;
+  right: 4px !important;
+  background: {card_bg} !important;
+  border-radius: 6px;
+}}
 
 /* Force Stocks / Sectors / Filters & Table / Cards buttons into a single row on mobile */
-@media (max-width: 640px) {
-  div[data-testid="stHorizontalBlock"] {
+@media (max-width: 640px) {{
+  div[data-testid="stHorizontalBlock"] {{
     flex-wrap: nowrap !important;
     gap: 0.35rem !important;
-  }
-  div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"] {
+  }}
+  div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"] {{
     flex: 1 1 0% !important;
     min-width: 0 !important;
-  }
-  div[data-testid="stHorizontalBlock"] button {
+  }}
+  div[data-testid="stHorizontalBlock"] button {{
     font-size: 0.82rem !important;
     padding: 0.3rem 0.25rem !important;
-  }
-}
+  }}
+}}
 
 /* 4-card single row grid (works on mobile + desktop) */
-.metrics-row {
+.metrics-row {{
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 8px;
   margin: 6px 0 8px 0;
-}
-.metric-card {
+}}
+.metric-card {{
   border-radius: 12px;
   padding: 10px 6px;
   text-align: center;
-  box-shadow: 0 3px 10px rgba(99,102,241,.10);
-}
-.metric-card .m-label {
+  box-shadow: 0 3px 10px rgba(0,0,0,.12);
+}}
+.metric-card .m-label {{
   font-size: 11px;
   font-weight: 600;
-  color: #334155;
+  color: {m_label_clr};
   margin-bottom: 4px;
   line-height: 1.15;
-}
-.metric-card .m-val {
+}}
+.metric-card .m-val {{
   font-size: 20px;
   font-weight: 800;
-  color: #0f172a;
+  color: {m_val_clr};
   line-height: 1.1;
-}
-.m-blue {background: #e0f2fe;}
-.m-green {background: #dcfce7;}
-.m-red {background: #ffe4e6;}
-.m-yellow {background: #fef3c7;}
+}}
+.m-blue {{background: {m_blue};}}
+.m-green {{background: {m_green};}}
+.m-red {{background: {m_red};}}
+.m-yellow {{background: {m_yellow};}}
 
-.stock-card, .sm-card {background:#fff; color:#0f172a; border:1px solid #e2e8f0; border-radius:10px; padding:8px 12px; margin-bottom:4px;}
-.stock-card {border-left:5px solid #6366f1; box-shadow:0 3px 10px rgba(15,23,42,.06);}
-.badge {display:inline-block; padding:1px 8px; border-radius:6px; font-size:11px; font-weight:600; margin:3px 5px 0 0;}
-.badge-bo {background:#ffe4e6; color:#be123c;}
-.badge-pp {background:#dbeafe; color:#1d4ed8;}
-.badge-s2 {background:#f3e8ff; color:#7e22ce;}
-.badge-ema {background:#dcfce7; color:#15803d;}
-.rs-box {background:linear-gradient(90deg,#6366f1,#0ea5e9); color:#fff; padding:2px 10px; border-radius:6px; font-weight:700; font-size:13px;}
-#MainMenu {visibility: hidden;}
-footer {visibility: hidden;}
+.stock-card, .sm-card {{background:{card_bg}; color:{text}; border:1px solid {card_border}; border-radius:10px; padding:8px 12px; margin-bottom:4px;}}
+.stock-card {{border-left:5px solid #6366f1; box-shadow:0 3px 10px rgba(15,23,42,.08);}}
+.badge {{display:inline-block; padding:1px 8px; border-radius:6px; font-size:11px; font-weight:600; margin:3px 5px 0 0;}}
+.badge-bo {{background:{"#881337" if DARK else "#ffe4e6"}; color:{"#fecdd3" if DARK else "#be123c"};}}
+.badge-pp {{background:{"#1e3a8a" if DARK else "#dbeafe"}; color:{"#bfdbfe" if DARK else "#1d4ed8"};}}
+.badge-s2 {{background:{"#581c87" if DARK else "#f3e8ff"}; color:{"#e9d5ff" if DARK else "#7e22ce"};}}
+.badge-ema {{background:{"#064e3b" if DARK else "#dcfce7"}; color:{"#a7f3d0" if DARK else "#15803d"};}}
+.rs-box {{background:linear-gradient(90deg,#6366f1,#0ea5e9); color:#fff; padding:2px 10px; border-radius:6px; font-weight:700; font-size:13px;}}
+#MainMenu {{visibility: hidden;}}
+footer {{visibility: hidden;}}
 </style>
 """, unsafe_allow_html=True)
 
 if os.path.exists("logo.png"):
-    logo_col, title_col = st.columns([1, 8])
-    logo_col.image("logo.png", width=52)
+    logo_col, title_col, theme_col = st.columns([1, 6, 1.8])
+    logo_col.image("logo.png", width=50)
     title_col.title(APP_NAME)
 else:
-    st.title(f"📈 {APP_NAME}")
+    title_col, theme_col = st.columns([7, 1.8])
+    title_col.title(f"📈 {APP_NAME}")
+if theme_col.button("☀️ Light" if DARK else "🌙 Dark", use_container_width=True, key="theme_toggle"):
+    st.session_state.dark_mode = not st.session_state.dark_mode
+    st.rerun()
 st.caption("All-NSE Technical Breakout • Pro Candlestick Charts • Sector Strength • v4")
 
 SECTOR_INDICES = {
@@ -667,8 +714,18 @@ def render_scanner(payload):
             "ATR (%)",
             "MA (21/50/200)",
         ]
-        event = st.dataframe(df[[c for c in cols if c in df]], use_container_width=True, hide_index=True,
-                             on_select="rerun", selection_mode="single-row", key="pro_table")
+        st.markdown('<div style="height:10px;"></div>', unsafe_allow_html=True)
+        event = st.dataframe(
+            df[[c for c in cols if c in df]],
+            use_container_width=True,
+            hide_index=True,
+            on_select="rerun",
+            selection_mode="single-row",
+            key="pro_table",
+            column_config={
+                "Symbol": st.column_config.TextColumn("Symbol", pinned=True),
+            },
+        )
         if event.selection.rows:
             open_stock(df.iloc[event.selection.rows[0]]["Symbol"])
             st.rerun()
