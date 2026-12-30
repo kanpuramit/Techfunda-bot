@@ -17,47 +17,32 @@ st.set_page_config(page_title=APP_NAME, page_icon="📈", layout="wide")
 
 st.markdown("""
 <style>
-.stApp {
-  background: linear-gradient(145deg, #eef2ff 0%, #f5f3ff 48%, #ecfeff 100%);
-  color: #172554;
-}
-header[data-testid="stHeader"] {background: rgba(255,255,255,.55);}
-h1 {color:#4338ca !important; font-weight:850 !important; letter-spacing:-.6px;}
-h2,h3,label,p,.stCaption,div[data-testid="stMetricValue"],div[data-testid="stMetricLabel"] {color:#172554 !important;}
-div[data-testid="stMetric"] {
-  background:linear-gradient(135deg,#ffffff 0%,#eef2ff 100%);
-  border:1px solid #dbeafe; border-radius:15px; padding:13px 15px;
-  box-shadow:0 7px 22px rgba(79,70,229,.09);
-}
-div[data-testid="stMetric"]:nth-child(1) {border-top:3px solid #6366f1;}
-.stButton > button, .stDownloadButton > button {
-  background:#fff; color:#312e81; border:1px solid #c7d2fe;
-  border-radius:10px; font-weight:650; transition:all .18s ease;
-}
-.stButton > button:hover, .stDownloadButton > button:hover {
-  border-color:#6366f1; color:#4338ca; box-shadow:0 4px 14px rgba(99,102,241,.15);
-}
-.stButton > button[kind="primary"] {
-  background:linear-gradient(95deg,#4f46e5,#0ea5e9); color:#fff;
-  border:0; border-radius:10px;
-}
+.stApp {background:#f6f8fb; color:#0f172a;}
+header[data-testid="stHeader"] {background:#f6f8fb;}
+h1,h2,h3,label,p,.stCaption,div[data-testid="stMetricValue"],div[data-testid="stMetricLabel"] {color:#0f172a !important;}
+.stButton > button, .stDownloadButton > button {background:#fff; color:#0f172a; border:1px solid #cbd5e1; border-radius:8px;}
+.stButton > button[kind="primary"] {background:#0f766e; border-color:#0f766e;}
 .stButton > button[kind="primary"] p {color:#fff !important;}
-div[data-baseweb="select"] > div {background:#fff; border-radius:10px;}
-.stock-card,.sm-card {
-  background:rgba(255,255,255,.94); color:#172554;
-  border:1px solid #dbeafe; border-left:5px solid #6366f1;
-  border-radius:14px; padding:13px 16px; margin-bottom:9px;
-  box-shadow:0 5px 18px rgba(30,64,175,.07);
-}
-.badge {display:inline-block;padding:2px 9px;border-radius:7px;font-size:11px;font-weight:700;margin:4px 5px 0 0;}
-.badge-bo {background:#ffe4e6;color:#be123c;}
-.badge-pp {background:#dbeafe;color:#1d4ed8;}
-.badge-s2 {background:#f3e8ff;color:#7e22ce;}
-.badge-ema {background:#dcfce7;color:#15803d;}
-.badge-vcp {background:#fef3c7;color:#92400e;}
-.badge-rs {background:#cffafe;color:#155e75;}
-.rs-box {background:linear-gradient(90deg,#4f46e5,#0ea5e9);color:#fff;padding:3px 10px;border-radius:7px;font-weight:750;font-size:13px;}
-div[data-testid="stExpander"] {background:rgba(255,255,255,.72);border:1px solid #dbeafe;border-radius:12px;}
+div[data-baseweb="select"] > div {background:#fff; color:#0f172a;}
+.stock-card, .sm-card, div[data-testid="stMetric"] {background:#fff; color:#0f172a; border:1px solid #e2e8f0; border-radius:10px; padding:10px 14px; margin-bottom:8px;}
+.badge {display:inline-block; padding:1px 8px; border-radius:6px; font-size:11px; font-weight:600; margin:4px 6px 0 0;}
+.badge-bo {background:#ffe4e6; color:#be123c;}
+.badge-pp {background:#dbeafe; color:#1d4ed8;}
+.badge-s2 {background:#f3e8ff; color:#7e22ce;}
+.badge-ema {background:#dcfce7; color:#15803d;}
+.rs-box {background:#0f766e; color:#fff; padding:2px 10px; border-radius:6px; font-weight:700; font-size:13px;}
+.stApp {background:linear-gradient(160deg,#eef6ff 0%,#f5f0ff 50%,#fff4ec 100%);}
+header[data-testid="stHeader"] {background:transparent;}
+h1 {color:#4338ca !important;}
+.stButton > button[kind="primary"] {background:linear-gradient(90deg,#6366f1,#0ea5e9); border:none;}
+.stDownloadButton > button {background:#ecfdf5; border-color:#a7f3d0;}
+div[data-testid="stMetric"] {border:none; box-shadow:0 3px 10px rgba(99,102,241,.12);}
+div[data-testid="stColumn"]:nth-of-type(1) div[data-testid="stMetric"] {background:#e0f2fe;}
+div[data-testid="stColumn"]:nth-of-type(2) div[data-testid="stMetric"] {background:#dcfce7;}
+div[data-testid="stColumn"]:nth-of-type(3) div[data-testid="stMetric"] {background:#ffe4e6;}
+div[data-testid="stColumn"]:nth-of-type(4) div[data-testid="stMetric"] {background:#fef3c7;}
+.stock-card {border-left:5px solid #6366f1; box-shadow:0 3px 10px rgba(15,23,42,.06);}
+.rs-box {background:linear-gradient(90deg,#6366f1,#0ea5e9);}
 </style>
 """, unsafe_allow_html=True)
 
@@ -67,7 +52,7 @@ if os.path.exists("logo.png"):
     title_col.title(APP_NAME)
 else:
     st.title(f"📈 {APP_NAME}")
-st.caption("All-NSE Technical Breakout • Pro Candlestick Charts • Sector Strength • PRO v5")
+st.caption("All-NSE Technical Breakout • Pro Candlestick Charts • Sector Strength • v4")
 
 SECTOR_INDICES = {
     "Nifty Bank": "^NSEBANK", "Nifty IT": "^CNXIT", "Nifty Pharma": "^CNXPHARMA",
@@ -80,7 +65,6 @@ SECTOR_INDICES = {
 DEFAULTS = {
     "setup_tab": "All Passed", "near_52w_pct": 25.0, "min_daily_vol": 1.0, "min_turnover": 5.0,
     "min_rs_rating": 60, "min_1d_chg": -10.0, "min_1m_ret": -20.0,
-    "min_quality_score": 0,
     "from_50ma_range": (-10.0, 35.0), "min_gap_pct": -10.0,
     "d_rsi_range": (0.0, 100.0), "w_rsi_range": (0.0, 100.0),
 }
@@ -93,8 +77,6 @@ FLAGS = {
     "only_dpivot": ("Crossed D-Pivot", "is_dpivot_cross"),
     "only_ema_cross": ("10/20 EMA Cross", "is_ema_cross_10_20"),
     "only_d_rsi_ma": ("Daily RSI > MA", "d_rsi_above_ma"),
-    "only_vcp": ("VCP Setup", "VCP"),
-    "only_rs_line": ("RS Line New High", "RS Line New High"),
 }
 MA_FLAGS = {"only_ema_stack": "EMA Stack (Price>21>50>200)", "only_above_all_ma": "Above All MAs"}
 DEFAULTS.update({k: False for k in [*FLAGS, *MA_FLAGS]})
@@ -104,7 +86,6 @@ for k, v in DEFAULTS.items():
 st.session_state.setdefault("selected_stock", None)
 st.session_state.setdefault("show_filters", False)
 st.session_state.setdefault("card_limit", 40)
-st.session_state["view_mode"] = st.session_state.get("view_mode", "📊 Table")  # survives chart view
 
 
 # Saved filters live in this browser's localStorage, so every user keeps their own
@@ -439,7 +420,6 @@ def render_filters():
         a.slider("Volume (Daily vs 20D Avg)", 0.5, 5.0, step=0.1, key="min_daily_vol")
         a.slider("Min Avg Turnover (₹ Cr)", 0.0, 100.0, step=1.0, key="min_turnover")
         a.slider("Min RS Rating", 1, 100, key="min_rs_rating")
-        a.slider("Min Breakout Quality Score", 0, 100, key="min_quality_score")
         a.slider("Daily RSI Range", 0.0, 100.0, step=1.0, key="d_rsi_range")
         b.slider("Min 1D Change (%)", -10.0, 15.0, step=0.5, key="min_1d_chg")
         b.slider("Min 1M Return (%)", -20.0, 50.0, step=1.0, key="min_1m_ret")
@@ -470,8 +450,6 @@ def apply_filters(df):
         df = df[(df["Price (₹)"] > df[["EMA21", "MA50", "MA200"]].max(axis=1))]
     if "Turnover (Cr)" in df:
         df = df[df["Turnover (Cr)"] >= s.min_turnover]
-    if "Breakout Quality" in df and s.min_quality_score > 0:
-        df = df[df["Breakout Quality"] >= s.min_quality_score]
     # RSI / gap filters apply only when moved from default, so missing values are not dropped
     if "Gap (%)" in df and s.min_gap_pct > -10:
         df = df[df["Gap (%)"] >= s.min_gap_pct]
@@ -512,13 +490,11 @@ def render_scanner(payload):
     with st.expander("📋 Copy Tickers for TradingView"):
         st.code(", ".join("NSE:" + s for s in df["Symbol"]), language="text")
 
-    if st.radio("View", ["📊 Table", "📱 Cards"], horizontal=True, key="view_mode") == "📱 Cards":
+    if st.radio("View", ["📊 Table", "📱 Cards"], horizontal=True) == "📱 Cards":
         badges = [("is_fresh_bo", "bo", "🔥 52W Breakout"), ("is_pocket_pivot", "pp", "⚡ Pocket Pivot"),
-                  ("is_stage2", "s2", "Stage 2"), ("above_21", "ema", "Above 21 EMA"),
-                  ("VCP", "vcp", "VCP Setup"), ("RS Line New High", "rs", "RS Line High")]
+                  ("is_stage2", "s2", "Stage 2"), ("above_21", "ema", "Above 21 EMA")]
         for _, r in df.head(st.session_state.card_limit).iterrows():
-            tags = "".join(f'<span class="badge badge-{css}">{text}</span>'
-                           for col, css, text in badges if col in r.index and bool(r[col]))
+            tags = "".join(f'<span class="badge badge-{css}">{text}</span>' for col, css, text in badges if r[col])
             if r["Daily Vol"] >= 10:
                 tags += '<span class="badge badge-bo">⚠️ Volume outlier</span>'
             clr = "#15803d" if r["1D (%)"] >= 0 else "#dc2626"
@@ -548,10 +524,6 @@ def render_scanner(payload):
             "1M (%)",
             "From 50MA (%)",
             "ATR (%)",
-            "Breakout Quality",
-            "VCP",
-            "RS Line New High",
-            "RS vs Nifty 3M (%)",
             "MA (21/50/200)",
         ]
         event = st.dataframe(df[[c for c in cols if c in df]], use_container_width=True, hide_index=True,
@@ -572,8 +544,7 @@ s1.selectbox("Search Stock", nse_master["LABEL"].tolist(), index=None, key="sear
 s2.button("Open Chart", type="primary", use_container_width=True, on_click=open_from_search)
 
 t1, t2 = st.columns([3, 1.3])
-mode = t1.radio("Mode", ["📈 Stocks", "🧭 Sectors"], horizontal=True, label_visibility="collapsed",
-                on_change=open_stock, args=(None,))  # mode badalne par chart band
+mode = t1.radio("Mode", ["📈 Stocks", "🧭 Sectors"], horizontal=True, label_visibility="collapsed")
 if mode == "📈 Stocks" and not st.session_state.selected_stock:
     if t2.button("✖️ Hide Filters" if st.session_state.show_filters else "⚙️ Filters", use_container_width=True):
         st.session_state.show_filters = not st.session_state.show_filters
