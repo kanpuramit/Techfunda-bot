@@ -600,16 +600,25 @@ def render_filters():
         labels = {**{k: v[0] for k, v in FLAGS.items()}, **MA_FLAGS}
         for i, (key, label) in enumerate(labels.items()):
             cols[i % 2].checkbox(label, key=key)
-        st.slider("Near 52-week high (Within %)", 1.0, 35.0, step=0.5, key="near_52w_pct")
-        st.slider("Volume (Daily vs 20D Avg)", 0.5, 5.0, step=0.1, key="min_daily_vol")
-        st.slider("Min Avg Turnover (₹ Cr)", 0.0, 100.0, step=1.0, key="min_turnover")
-        st.slider("Min RS Rating", 1, 100, key="min_rs_rating")
-        st.slider("Daily RSI Range", 0.0, 100.0, step=1.0, key="d_rsi_range")
-        st.slider("Min 1D Change (%)", -10.0, 15.0, step=0.5, key="min_1d_chg")
-        st.slider("Min 1M Return (%)", -20.0, 50.0, step=1.0, key="min_1m_ret")
-        st.slider("% From 50MA Range", -15.0, 50.0, step=1.0, key="from_50ma_range")
-        st.slider("Min Gap Up (%)", -10.0, 10.0, step=0.5, key="min_gap_pct")
-        st.slider("Weekly RSI Range", 0.0, 100.0, step=1.0, key="w_rsi_range")
+        # Sliders: 75% width on left, 25% empty margin on right for safe mobile scrolling
+        for label, min_val, max_val, step, key in [
+            ("Near 52-week high (Within %)", 1.0, 35.0, 0.5, "near_52w_pct"),
+            ("Volume (Daily vs 20D Avg)", 0.5, 5.0, 0.1, "min_daily_vol"),
+            ("Min Avg Turnover (₹ Cr)", 0.0, 100.0, 1.0, "min_turnover"),
+            ("Min RS Rating", 1, 100, 1, "min_rs_rating"),
+            ("Daily RSI Range", 0.0, 100.0, 1.0, "d_rsi_range"),
+            ("Min 1D Change (%)", -10.0, 15.0, 0.5, "min_1d_chg"),
+            ("Min 1M Return (%)", -20.0, 50.0, 1.0, "min_1m_ret"),
+            ("% From 50MA Range", -15.0, 50.0, 1.0, "from_50ma_range"),
+            ("Min Gap Up (%)", -10.0, 10.0, 0.5, "min_gap_pct"),
+            ("Weekly RSI Range", 0.0, 100.0, 1.0, "w_rsi_range"),
+        ]:
+            sc1, _ = st.columns([75, 25])
+            with sc1:
+                if key == "min_rs_rating":
+                    st.slider(label, int(min_val), int(max_val), step=int(step), key=key)
+                else:
+                    st.slider(label, float(min_val), float(max_val), step=float(step), key=key)
 
 
 def apply_filters(df):
