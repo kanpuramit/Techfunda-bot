@@ -17,24 +17,67 @@ st.set_page_config(page_title=APP_NAME, page_icon="logo.png" if os.path.exists("
 
 st.markdown("""
 <style>
-.block-container {padding-top: 1.2rem !important; padding-bottom: 1rem !important; max-width: 100%;}
-div[data-testid="stVerticalBlock"] {gap: 0.45rem !important;}
+.block-container {padding-top: 1.1rem !important; padding-bottom: 1rem !important; max-width: 100%;}
+div[data-testid="stVerticalBlock"] {gap: 0.4rem !important;}
 .stApp {background:linear-gradient(160deg,#eef6ff 0%,#f5f0ff 50%,#fff4ec 100%); color:#0f172a;}
-header[data-testid="stHeader"] {background:transparent; height: 2rem;}
+header[data-testid="stHeader"] {background:transparent; height: 1.8rem;}
 h1,h2,h3,label,p,.stCaption,div[data-testid="stMetricValue"],div[data-testid="stMetricLabel"] {color:#0f172a !important;}
-h1 {color:#4338ca !important; padding: 0 !important; margin: 0 !important; font-size: 1.75rem !important;}
-.stCaption {margin-top: -0.25rem !important; margin-bottom: 0.25rem !important;}
-.stButton > button, .stDownloadButton > button {background:#fff; color:#0f172a; border:1px solid #cbd5e1; border-radius:8px; padding: 0.35rem 0.6rem; min-height: 2.2rem;}
+h1 {color:#4338ca !important; padding: 0 !important; margin: 0 !important; font-size: 1.7rem !important;}
+.stCaption {margin-top: -0.25rem !important; margin-bottom: 0.2rem !important;}
+.stButton > button, .stDownloadButton > button {background:#fff; color:#0f172a; border:1px solid #cbd5e1; border-radius:8px; padding: 0.35rem 0.5rem; min-height: 2.2rem;}
 .stButton > button[kind="primary"] {background:linear-gradient(90deg,#6366f1,#0ea5e9); border:none;}
 .stButton > button[kind="primary"] p {color:#fff !important;}
 .stDownloadButton > button {background:#ecfdf5; border-color:#a7f3d0;}
 div[data-baseweb="select"] > div {background:#fff; color:#0f172a;}
-.stock-card, .sm-card, div[data-testid="stMetric"] {background:#fff; color:#0f172a; border:1px solid #e2e8f0; border-radius:10px; padding:8px 12px; margin-bottom:4px;}
-div[data-testid="stMetric"] {border:none; box-shadow:0 3px 10px rgba(99,102,241,.12);}
-div[data-testid="stColumn"]:nth-of-type(1) div[data-testid="stMetric"] {background:#e0f2fe;}
-div[data-testid="stColumn"]:nth-of-type(2) div[data-testid="stMetric"] {background:#dcfce7;}
-div[data-testid="stColumn"]:nth-of-type(3) div[data-testid="stMetric"] {background:#ffe4e6;}
-div[data-testid="stColumn"]:nth-of-type(4) div[data-testid="stMetric"] {background:#fef3c7;}
+
+/* Force Stocks / Sectors / Filters & Table / Cards buttons into a single row on mobile */
+@media (max-width: 640px) {
+  div[data-testid="stHorizontalBlock"] {
+    flex-wrap: nowrap !important;
+    gap: 0.35rem !important;
+  }
+  div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"] {
+    flex: 1 1 0% !important;
+    min-width: 0 !important;
+  }
+  div[data-testid="stHorizontalBlock"] button {
+    font-size: 0.82rem !important;
+    padding: 0.3rem 0.25rem !important;
+  }
+}
+
+/* 4-card single row grid (works on mobile + desktop) */
+.metrics-row {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin: 6px 0 8px 0;
+}
+.metric-card {
+  border-radius: 12px;
+  padding: 10px 6px;
+  text-align: center;
+  box-shadow: 0 3px 10px rgba(99,102,241,.10);
+}
+.metric-card .m-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: #334155;
+  margin-bottom: 4px;
+  line-height: 1.15;
+}
+.metric-card .m-val {
+  font-size: 20px;
+  font-weight: 800;
+  color: #0f172a;
+  line-height: 1.1;
+}
+.m-blue {background: #e0f2fe;}
+.m-green {background: #dcfce7;}
+.m-red {background: #ffe4e6;}
+.m-yellow {background: #fef3c7;}
+
+.stock-card, .sm-card {background:#fff; color:#0f172a; border:1px solid #e2e8f0; border-radius:10px; padding:8px 12px; margin-bottom:4px;}
 .stock-card {border-left:5px solid #6366f1; box-shadow:0 3px 10px rgba(15,23,42,.06);}
 .badge {display:inline-block; padding:1px 8px; border-radius:6px; font-size:11px; font-weight:600; margin:3px 5px 0 0;}
 .badge-bo {background:#ffe4e6; color:#be123c;}
@@ -49,7 +92,7 @@ footer {visibility: hidden;}
 
 if os.path.exists("logo.png"):
     logo_col, title_col = st.columns([1, 8])
-    logo_col.image("logo.png", width=55)
+    logo_col.image("logo.png", width=52)
     title_col.title(APP_NAME)
 else:
     st.title(f"📈 {APP_NAME}")
@@ -551,11 +594,21 @@ def render_scanner(payload):
 
     all_df = pd.DataFrame(payload["stocks"])
     df = apply_filters(all_df)
-    m = st.columns(4)
-    m[0].metric("Scanned", payload.get("total_scanned", len(all_df)))
-    m[1].metric("Matches", len(df))
-    m[2].metric("Breakouts", int(df["is_fresh_bo"].sum()))
-    m[3].metric("Pocket Pivots", int(df["is_pocket_pivot"].sum()))
+
+    total_scanned = payload.get("total_scanned", len(all_df))
+    matches = len(df)
+    breakouts = int(df["is_fresh_bo"].sum())
+    pocket_pivots = int(df["is_pocket_pivot"].sum())
+
+    st.markdown(f"""
+    <div class="metrics-row">
+      <div class="metric-card m-blue"><div class="m-label">Scanned</div><div class="m-val">{total_scanned}</div></div>
+      <div class="metric-card m-green"><div class="m-label">Matches</div><div class="m-val">{matches}</div></div>
+      <div class="metric-card m-red"><div class="m-label">Breakouts</div><div class="m-val">{breakouts}</div></div>
+      <div class="metric-card m-yellow"><div class="m-label">Pocket<br>Pivots</div><div class="m-val">{pocket_pivots}</div></div>
+    </div>
+    """, unsafe_allow_html=True)
+
     if df.empty:
         st.warning("Koi stock match nahi hua. Filters thode loose karein.")
         return
@@ -563,7 +616,7 @@ def render_scanner(payload):
     with st.expander("📋 Copy Tickers for TradingView"):
         st.code(", ".join("NSE:" + s for s in df["Symbol"]), language="text")
 
-    v1, v2, _ = st.columns([1, 1, 2])
+    v1, v2 = st.columns(2)
     if v1.button("📊 Table", use_container_width=True,
                  type="primary" if st.session_state.view_mode == "Table" else "secondary"):
         st.session_state.view_mode = "Table"
@@ -643,7 +696,7 @@ if t2.button("🧭 Sectors", use_container_width=True,
     st.session_state.selected_stock = None
     st.rerun()
 if st.session_state.mode == "Stocks" and not st.session_state.selected_stock and not st.session_state.show_deals:
-    if t3.button("✖️ Hide Filters" if st.session_state.show_filters else "⚙️ Filters", use_container_width=True):
+    if t3.button("✖️ Hide" if st.session_state.show_filters else "⚙️ Filters", use_container_width=True):
         st.session_state.show_filters = not st.session_state.show_filters
         st.rerun()
 
