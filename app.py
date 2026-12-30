@@ -80,6 +80,9 @@ FLAGS = {
     "only_d_rsi_ma": ("Daily RSI > MA", "d_rsi_above_ma"),
     "only_new": ("Aaj Naye", "is_new"),
     "only_vcp": ("VCP (Tight Range)", "is_vcp"),
+    "only_tight3": ("3-Day Tight", "is_tight3"),
+    "only_inside_bar": ("Inside Bar", "is_inside_bar"),
+    "only_nr7": ("NR7 (Narrowest 7D)", "is_nr7"),
     "only_rs_line": ("RS Line New High", "is_rs_line_high"),
     "only_delivery": ("Delivery ≥ 50%", "is_high_delivery"),
 }
@@ -257,6 +260,10 @@ candles.priceScale().applyOptions({scaleMargins: {top: 0.05, bottom: 0.2}});
 const line = (chart, l) => chart.addLineSeries({color: l.color, lineWidth: 1, title: l.name,
   priceLineVisible: false}).setData(l.data);
 D.mas.forEach(l => line(price, l));
+(D.levels || []).forEach(lv => candles.createPriceLine({
+  price: lv.price, color: lv.color, lineWidth: 1, lineStyle: 2,
+  axisLabelVisible: true, title: lv.title
+}));
 D.rsi.forEach(l => line(rsi, l));
 let syncing = false;
 [[price, rsi], [rsi, price]].forEach(([a, b]) => a.timeScale().subscribeVisibleLogicalRangeChange(r => {
@@ -294,6 +301,11 @@ def draw_chart(df, mas, bars):
         "volume": [{"time": t, "value": float(v), "color": "#86efac" if c >= o else "#fca5a5"}
                    for t, v, o, c in zip(days, df["Volume"], df["Open"], df["Close"])],
         "mas": [{"name": name, "color": color, "data": series(col)} for col, name, color in mas],
+        "levels": [
+            {"price": round(float(df["High"].tail(252).max()), 2), "color": "#dc2626", "title": "52W High"},
+            {"price": round(float(df["High"].iloc[-21:-1].max()), 2), "color": "#2563eb", "title": "20D High"},
+            {"price": round(float(df["Low"].iloc[-21:-1].min()), 2), "color": "#64748b", "title": "20D Low"},
+        ],
         "rsi": [{"name": "RSI", "color": "#2563eb", "data": series("RSI")},
                 {"name": "Avg", "color": "#f59e0b", "data": series("RSI_MA")}],
     }
@@ -343,6 +355,20 @@ def render_stock_detail(sym):
     bars = min(len(df), {"6M": per_year // 2, "1Y": per_year, "2Y": per_year * 2, "All": len(df)}[rng])
     draw_chart(df, [(col, label + unit, clr) for on, (col, label, clr) in zip(shown, mas) if on], bars)
     st.caption(f"[Open in TradingView ↗](https://www.tradingview.com/chart/?symbol=NSE%3A{sym})")
+
+    with st.expander("🧮 Position Size Calculator"):
+        pc1, pc2, pc3, pc4 = st.columns(4)
+        cap = pc1.number_input("Capital (₹)", value=100000, step=10000, key="calc_cap")
+        risk_pct = pc2.number_input("Risk (%)", value=1.0, step=0.25, key="calc_risk")
+        entry = pc3.number_input("Entry (₹)", value=round(cmp, 2), step=1.0, key="calc_entry")
+        sl = pc4.number_input("Stop Loss (₹)", value=round(cmp * 0.95, 2), step=1.0, key="calc_sl")
+        risk_per_share = entry - sl
+        if risk_per_share > 0:
+            risk_amt = cap * (risk_pct / 100)
+            qty = int(risk_amt // risk_per_share)
+            st.success(f"Qty: **{qty}** • Position: **₹{qty * entry:,.0f}** • Max Risk: **₹{qty * risk_per_share:,.0f}**")
+        else:
+            st.warning("Stop Loss, Entry se neeche rakhein.")
 
 
 def render_deals():
@@ -441,6 +467,22 @@ def render_filters():
         save_col, reset_col = st.columns(2)
         save_col.button("💾 Save filters", on_click=save_filters, type="primary", use_container_width=True)
         reset_col.button("🔄 Reset filters", on_click=reset_filters, use_container_width=True)
+
+        def set_preset(updates):
+            st.session_state.update(DEFAULTS)
+            st.session_state.update(updates)
+
+        p1, p2, p3 = st.columns(3)
+        p1.button("🔥 Fresh 52W + Deliv", use_container_width=True, on_click=set_preset, args=({
+            "setup_tab": "Just Broke Out", "only_delivery": True, "min_rs_rating": 70, "min_daily_vol": 1.5
+        },))
+        p2.button("🎯 Stage 2 + Tight", use_container_width=True, on_click=set_preset, args=({
+            "only_stage2": True, "only_tight3": True, "min_rs_rating": 65, "near_52w_pct": 15.0
+        },))
+        p3.button("⚡ VCP + RS High", use_container_width=True, on_click=set_preset, args=({
+            "only_vcp": True, "only_rs_line": True, "only_above_21ema": True, "min_rs_rating": 70
+        },))
+
         st.radio("Setup Focus", ["All Passed", "Just Broke Out", "Basing (Near High)"], key="setup_tab", horizontal=True)
         cols = st.columns(3)
         labels = {**{k: v[0] for k, v in FLAGS.items()}, **MA_FLAGS}
@@ -524,7 +566,9 @@ def render_scanner(payload):
         badges = [("is_fresh_bo", "bo", "🔥 52W Breakout"), ("is_pocket_pivot", "pp", "⚡ Pocket Pivot"),
                   ("is_stage2", "s2", "Stage 2"), ("above_21", "ema", "Above 21 EMA"),
                   ("is_new", "bo", "🆕 Aaj Naya"), ("is_vcp", "s2", "VCP"),
-                  ("is_rs_line_high", "pp", "RS Line High"), ("is_high_delivery", "ema", "High Delivery")]
+                  ("is_tight3", "s2", "3D Tight"), ("is_inside_bar", "pp", "Inside Bar"),
+                  ("is_nr7", "ema", "NR7"), ("is_rs_line_high", "pp", "RS Line High"),
+                  ("is_high_delivery", "ema", "High Delivery")]
         for _, r in df.head(st.session_state.card_limit).iterrows():
             tags = "".join(f'<span class="badge badge-{css}">{text}</span>' for col, css, text in badges if r.get(col))
             if r["Daily Vol"] >= 10:

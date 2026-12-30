@@ -119,6 +119,14 @@ def analyse(sym, hist, nifty):
     is_vcp = bool(tr.iloc[-10:].mean() < 0.7 * tr.iloc[-50:].mean()
                   and v.iloc[-10:].mean() < v.iloc[-50:].mean()
                   and cmp > ma50 and below <= 15)
+    # 3-Day Tight (last 3 closes 1.5% range ke andar)
+    is_tight3 = bool((c.iloc[-3:].max() - c.iloc[-3:].min()) / cmp * 100 <= 1.5)
+    # Inside Bar (aaj ka high-low pichle din ke andar)
+    is_inside_bar = bool(h.iloc[-1] <= h.iloc[-2] and l.iloc[-1] >= l.iloc[-2])
+    # NR7 (aaj ki range last 7 din me sabse chhoti)
+    day_range = h - l
+    is_nr7 = bool(day_range.iloc[-1] <= day_range.iloc[-7:].min())
+
     rs_high = False
     if nifty is not None:
         line = (naive(c) / nifty.reindex(naive(c).index).ffill()).iloc[-252:]
@@ -129,6 +137,9 @@ def analyse(sym, hist, nifty):
     return {
         "Symbol": sym,
         "is_vcp": is_vcp,
+        "is_tight3": is_tight3,
+        "is_inside_bar": is_inside_bar,
+        "is_nr7": is_nr7,
         "is_rs_line_high": rs_high,
         **{f"dma{n}": bool(cmp > c.iloc[-n:].mean()) for n in (20, 50, 100, 200)},
         "advance": bool(cmp > prev),
@@ -254,4 +265,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-    
