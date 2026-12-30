@@ -17,40 +17,39 @@ st.set_page_config(page_title=APP_NAME, page_icon="logo.png" if os.path.exists("
 
 st.markdown("""
 <style>
-.stApp {background:#f6f8fb; color:#0f172a;}
-header[data-testid="stHeader"] {background:#f6f8fb;}
+.block-container {padding-top: 1.2rem !important; padding-bottom: 1rem !important; max-width: 100%;}
+div[data-testid="stVerticalBlock"] {gap: 0.45rem !important;}
+.stApp {background:linear-gradient(160deg,#eef6ff 0%,#f5f0ff 50%,#fff4ec 100%); color:#0f172a;}
+header[data-testid="stHeader"] {background:transparent; height: 2rem;}
 h1,h2,h3,label,p,.stCaption,div[data-testid="stMetricValue"],div[data-testid="stMetricLabel"] {color:#0f172a !important;}
-.stButton > button, .stDownloadButton > button {background:#fff; color:#0f172a; border:1px solid #cbd5e1; border-radius:8px;}
-.stButton > button[kind="primary"] {background:#0f766e; border-color:#0f766e;}
-.stButton > button[kind="primary"] p {color:#fff !important;}
-div[data-baseweb="select"] > div {background:#fff; color:#0f172a;}
-.stock-card, .sm-card, div[data-testid="stMetric"] {background:#fff; color:#0f172a; border:1px solid #e2e8f0; border-radius:10px; padding:10px 14px; margin-bottom:8px;}
-.badge {display:inline-block; padding:1px 8px; border-radius:6px; font-size:11px; font-weight:600; margin:4px 6px 0 0;}
-.badge-bo {background:#ffe4e6; color:#be123c;}
-.badge-pp {background:#dbeafe; color:#1d4ed8;}
-.badge-s2 {background:#f3e8ff; color:#7e22ce;}
-.badge-ema {background:#dcfce7; color:#15803d;}
-.rs-box {background:#0f766e; color:#fff; padding:2px 10px; border-radius:6px; font-weight:700; font-size:13px;}
-.stApp {background:linear-gradient(160deg,#eef6ff 0%,#f5f0ff 50%,#fff4ec 100%);}
-header[data-testid="stHeader"] {background:transparent;}
-h1 {color:#4338ca !important;}
+h1 {color:#4338ca !important; padding: 0 !important; margin: 0 !important; font-size: 1.75rem !important;}
+.stCaption {margin-top: -0.25rem !important; margin-bottom: 0.25rem !important;}
+.stButton > button, .stDownloadButton > button {background:#fff; color:#0f172a; border:1px solid #cbd5e1; border-radius:8px; padding: 0.35rem 0.6rem; min-height: 2.2rem;}
 .stButton > button[kind="primary"] {background:linear-gradient(90deg,#6366f1,#0ea5e9); border:none;}
+.stButton > button[kind="primary"] p {color:#fff !important;}
 .stDownloadButton > button {background:#ecfdf5; border-color:#a7f3d0;}
+div[data-baseweb="select"] > div {background:#fff; color:#0f172a;}
+.stock-card, .sm-card, div[data-testid="stMetric"] {background:#fff; color:#0f172a; border:1px solid #e2e8f0; border-radius:10px; padding:8px 12px; margin-bottom:4px;}
 div[data-testid="stMetric"] {border:none; box-shadow:0 3px 10px rgba(99,102,241,.12);}
 div[data-testid="stColumn"]:nth-of-type(1) div[data-testid="stMetric"] {background:#e0f2fe;}
 div[data-testid="stColumn"]:nth-of-type(2) div[data-testid="stMetric"] {background:#dcfce7;}
 div[data-testid="stColumn"]:nth-of-type(3) div[data-testid="stMetric"] {background:#ffe4e6;}
 div[data-testid="stColumn"]:nth-of-type(4) div[data-testid="stMetric"] {background:#fef3c7;}
 .stock-card {border-left:5px solid #6366f1; box-shadow:0 3px 10px rgba(15,23,42,.06);}
-.rs-box {background:linear-gradient(90deg,#6366f1,#0ea5e9);}
+.badge {display:inline-block; padding:1px 8px; border-radius:6px; font-size:11px; font-weight:600; margin:3px 5px 0 0;}
+.badge-bo {background:#ffe4e6; color:#be123c;}
+.badge-pp {background:#dbeafe; color:#1d4ed8;}
+.badge-s2 {background:#f3e8ff; color:#7e22ce;}
+.badge-ema {background:#dcfce7; color:#15803d;}
+.rs-box {background:linear-gradient(90deg,#6366f1,#0ea5e9); color:#fff; padding:2px 10px; border-radius:6px; font-weight:700; font-size:13px;}
 #MainMenu {visibility: hidden;}
 footer {visibility: hidden;}
 </style>
 """, unsafe_allow_html=True)
 
 if os.path.exists("logo.png"):
-    logo_col, title_col = st.columns([1, 6])
-    logo_col.image("logo.png", width=70)
+    logo_col, title_col = st.columns([1, 8])
+    logo_col.image("logo.png", width=55)
     title_col.title(APP_NAME)
 else:
     st.title(f"📈 {APP_NAME}")
@@ -95,6 +94,8 @@ st.session_state.setdefault("selected_stock", None)
 st.session_state.setdefault("show_filters", False)
 st.session_state.setdefault("show_deals", False)
 st.session_state.setdefault("card_limit", 40)
+st.session_state.setdefault("mode", "Stocks")
+st.session_state.setdefault("view_mode", "Table")
 
 
 STORE_JS = """
@@ -562,7 +563,17 @@ def render_scanner(payload):
     with st.expander("📋 Copy Tickers for TradingView"):
         st.code(", ".join("NSE:" + s for s in df["Symbol"]), language="text")
 
-    if st.radio("View", ["📊 Table", "📱 Cards"], horizontal=True) == "📱 Cards":
+    v1, v2, _ = st.columns([1, 1, 2])
+    if v1.button("📊 Table", use_container_width=True,
+                 type="primary" if st.session_state.view_mode == "Table" else "secondary"):
+        st.session_state.view_mode = "Table"
+        st.rerun()
+    if v2.button("📱 Cards", use_container_width=True,
+                 type="primary" if st.session_state.view_mode == "Cards" else "secondary"):
+        st.session_state.view_mode = "Cards"
+        st.rerun()
+
+    if st.session_state.view_mode == "Cards":
         badges = [("is_fresh_bo", "bo", "🔥 52W Breakout"), ("is_pocket_pivot", "pp", "⚡ Pocket Pivot"),
                   ("is_stage2", "s2", "Stage 2"), ("above_21", "ema", "Above 21 EMA"),
                   ("is_new", "bo", "🆕 Aaj Naya"), ("is_vcp", "s2", "VCP"),
@@ -579,7 +590,7 @@ def render_scanner(payload):
               <b style="font-size:18px">{r['Symbol']}</b>
               <span class="rs-box" style="float:right">RS {int(r['RS (100)'])} ({int(r['RS Δ']):+d})</span>
               <div>{tags}</div>
-              <div style="margin-top:8px;font-size:13px">₹{r['Price (₹)']} (<span style="color:{clr}">{r['1D (%)']:+}%</span>)
+              <div style="margin-top:6px;font-size:13px">₹{r['Price (₹)']} (<span style="color:{clr}">{r['1D (%)']:+}%</span>)
               • Vol <b>{r['Daily Vol']}x</b> • 52W <b>-{r['pct_below_52w']}%</b></div>
             </div>""", unsafe_allow_html=True)
             st.button(f"📊 Open {r['Symbol']} Chart", key=f"btn_{r['Symbol']}", use_container_width=True,
@@ -620,10 +631,19 @@ s1.selectbox("Search Stock", nse_master["LABEL"].tolist(), index=None, key="sear
              placeholder="🔎 Ticker ya company name likhein...")
 s2.button("Open Chart", type="primary", use_container_width=True, on_click=open_from_search)
 
-t1, t2 = st.columns([3, 1.3])
-mode = t1.radio("Mode", ["📈 Stocks", "🧭 Sectors"], horizontal=True, label_visibility="collapsed")
-if mode == "📈 Stocks" and not st.session_state.selected_stock and not st.session_state.show_deals:
-    if t2.button("✖️ Hide Filters" if st.session_state.show_filters else "⚙️ Filters", use_container_width=True):
+t1, t2, t3 = st.columns([1.2, 1.2, 1.3])
+if t1.button("📈 Stocks", use_container_width=True,
+             type="primary" if st.session_state.mode == "Stocks" else "secondary"):
+    st.session_state.mode = "Stocks"
+    st.session_state.show_deals = False
+    st.rerun()
+if t2.button("🧭 Sectors", use_container_width=True,
+             type="primary" if st.session_state.mode == "Sectors" else "secondary"):
+    st.session_state.mode = "Sectors"
+    st.session_state.selected_stock = None
+    st.rerun()
+if st.session_state.mode == "Stocks" and not st.session_state.selected_stock and not st.session_state.show_deals:
+    if t3.button("✖️ Hide Filters" if st.session_state.show_filters else "⚙️ Filters", use_container_width=True):
         st.session_state.show_filters = not st.session_state.show_filters
         st.rerun()
 
@@ -631,7 +651,7 @@ if st.session_state.selected_stock:
     render_stock_detail(st.session_state.selected_stock)
 elif st.session_state.show_deals:
     render_deals()
-elif mode == "🧭 Sectors":
+elif st.session_state.mode == "Sectors":
     render_sectors()
 else:
     render_scanner(load_latest_scan())
