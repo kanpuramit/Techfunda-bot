@@ -2,7 +2,7 @@ name: Daily NSE TechnoFunda Scan
 
 on:
   schedule:
-    - cron: '30 11 * * 1-5' # Mon-Fri 5:00 PM IST
+    - cron: '30 10 * * 1-5' # Mon-Fri 4:00 PM IST
   workflow_dispatch:
   push:
     paths:
@@ -15,16 +15,11 @@ jobs:
   run-scan:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repo
-        uses: actions/checkout@v4
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-
-      - name: Install dependencies
-        run: pip install -r requirements.txt
+      - run: pip install -r requirements.txt
 
       - name: Run Auto Scan
         env:
@@ -34,9 +29,11 @@ jobs:
 
       - name: Commit latest_scan.json
         run: |
-          if [ -f latest_scan.json ]; then
-            git config user.name "github-actions[bot]"
-            git config user.email "github-actions[bot]@users.noreply.github.com"
-            git add latest_scan.json
-            git diff --quiet && git diff --staged --quiet || (git commit -m "Auto update latest_scan.json" && git push)
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add latest_scan.json
+          if ! git diff --staged --quiet; then
+            git commit -m "Auto update latest_scan.json"
+            git pull --rebase
+            git push
           fi
