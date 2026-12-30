@@ -3,6 +3,7 @@ import json
 import os
 from datetime import datetime, timezone, timedelta
 
+import numpy as np
 import pandas as pd
 import requests
 import yfinance as yf
@@ -31,7 +32,7 @@ def pct(new, old):
     return (new - old) / old * 100 if old > 0 else 0.0
 
 
-def analyse(sym, hist):
+def analyse(sym, hist, benchmark_close=None):
     c, h, l, o, v = (hist[k] for k in ["Close", "High", "Low", "Open", "Volume"])
     cmp, prev = float(c.iloc[-1]), float(c.iloc[-2])
     high_52w = float(h.iloc[-252:].max())
@@ -59,6 +60,38 @@ def analyse(sym, hist):
     w_rsi = rsi(c.resample("W-FRI").last().dropna())
     fractals = h[h == h.rolling(5, center=True).max()]
 
+    # Benchmark-relative strength line (Nifty 50). Kept separate from the
+    # existing universe-ranked RS (100) score.
+    rs_line = pd.Series(dtype=float)
+    rs_line_new_high = False
+    rs_vs_nifty_3m = 0.0
+    if benchmark_close is not None and not benchmark_close.empty:
+        aligned = pd.concat([c.rename("stock"), benchmark_close.rename("nifty")], axis=1).dropna()
+        if len(aligned) >= 130 and float(aligned["nifty"].iloc[-1]) > 0:
+            rs_line = aligned["stock"] / aligned["nifty"]
+            rs_line_new_high = bool(rs_line.iloc[-1] >= rs_line.iloc[-64:-1].max())
+            stock_3m = pct(float(aligned["stock"].iloc[-1]), float(aligned["stock"].iloc[-64]))
+            nifty_3m = pct(float(aligned["nifty"].iloc[-1]), float(aligned["nifty"].iloc[-64]))
+            rs_vs_nifty_3m = stock_3m - nifty_3m
+
+    # Practical VCP proxy: three successively contracting 10-session ranges,
+    # a tight recent range and lower recent volume. It is a screening heuristic,
+    # not a visual/hand-drawn VCP confirmation.
+    def segment_range(start, end):
+        seg = h.iloc[start:end]
+        if len(seg) < 8 or float(seg.min()) <= 0:
+            return np.nan
+        return (float(seg.max()) / float(seg.min()) - 1) * 100
+
+    ranges = [segment_range(-40, -30), segment_range(-30, -20), segment_range(-20, -10)]
+    contractions = all(pd.notna(x) for x in ranges) and ranges[0] > ranges[1] > ranges[2]
+    recent_tightness = segment_range(-10, None)
+    vol_5 = float(v.iloc[-5:].mean())
+    vol_20 = float(v.iloc[-20:].mean())
+    volume_dryup = bool(vol_20 > 0 and vol_5 / vol_20 <= 0.75)
+    is_vcp = bool(contractions and pd.notna(recent_tightness) and recent_tightness <= 8
+                  and volume_dryup and below <= 25)
+
     def crossed(level):
         return bool(cmp > level and prev <= level)
 
@@ -80,6 +113,11 @@ def analyse(sym, hist):
         "ATR (%)": round(float(tr.rolling(14).mean().iloc[-1]) / cmp * 100, 2),
         "Raw_RS": raw_rs(-1),
         "Raw_RS_Old": raw_rs(-22),
+        "RS Line New High": rs_line_new_high,
+        "RS vs Nifty 3M (%)": round(rs_vs_nifty_3m, 2),
+        "VCP": is_vcp,
+        "VCP Tightness (%)": round(float(recent_tightness), 2) if pd.notna(recent_tightness) else None,
+        "Volume Dry-up": volume_dryup,
         "MA (21/50/200)": " ".join("✅" if cmp > m else "❌" for m in (ema21, ma50, ma200)),
         "above_21": bool(cmp > ema21),
         "is_stage2": bool(cmp > ma50 > ma200 and ma200 >= ma200_series.iloc[-21] and below <= 25),
@@ -111,7 +149,8 @@ def send_telegram_alert(df_top, total_scanned, scan_time):
         lines.append("🔥 *Top 52W Breakouts:*")
         for _, r in bo_df.iterrows():
             lines.append(f"• *{r['Symbol']}* — ₹{r['Price (₹)']} ({r['1D (%)']:+}%) | "
-                         f"RS: `{r['RS (100)']}` | Vol: `{r['Daily Vol']}x`")
+                         f"RS: `{r['RS (100)']}` | Vol: `{r['Daily Vol']}x` | "
+                         f"Quality: `{r.get('Breakout Quality', 0)}`")
     try:
         resp = requests.post(
             f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendMessage",
@@ -125,6 +164,13 @@ def send_telegram_alert(df_top, total_scanned, scan_time):
 def main():
     symbols = get_all_nse_symbols()
     rows, errors = [], 0
+    try:
+        benchmark = yf.Ticker("^NSEI").history(period="2y", interval="1d")["Close"].dropna()
+        # history() dates have a timezone, download() dates do not
+        benchmark.index = benchmark.index.tz_localize(None).normalize()
+    except Exception as e:
+        print("Nifty benchmark unavailable; RS Line fields will use neutral defaults:", type(e).__name__)
+        benchmark = pd.Series(dtype=float)
     for i in range(0, len(symbols), 50):
         batch = [f"{s}.NS" for s in symbols[i:i + 50]]
         try:
@@ -138,7 +184,7 @@ def main():
                 hist = data[ticker] if isinstance(data.columns, pd.MultiIndex) else data
                 hist = hist.dropna()
                 if len(hist) >= 220:
-                    rows.append(analyse(ticker[:-3], hist))
+                    rows.append(analyse(ticker[:-3], hist, benchmark))
             except Exception as e:
                 errors += 1
                 print(f"{ticker}: {e}")
@@ -150,6 +196,16 @@ def main():
     for new, raw in (("RS (100)", "Raw_RS"), ("RS_Old", "Raw_RS_Old")):
         df[new] = (df[raw].rank(pct=True) * 100).round().astype(int).clip(1, 100)
     df["RS Δ"] = df["RS (100)"] - df["RS_Old"]
+    # Explainable 0-100 technical quality score; not a probability of success.
+    df["Breakout Quality"] = (
+        (df["RS (100)"] >= 80).astype(int) * 20
+        + (df["is_stage2"]).astype(int) * 15
+        + (df["Daily Vol"] >= 1.5).astype(int) * 15
+        + (df["pct_below_52w"] <= 10).astype(int) * 10
+        + (df["VCP"]).astype(int) * 15
+        + (df["RS Line New High"]).astype(int) * 15
+        + (df["above_21"]).astype(int) * 10
+    ).clip(0, 100)
     flags = ["dma20", "dma50", "dma100", "dma200", "advance", "decline", "new_high", "new_low"]
     breadth = {"total": len(df), **{k: int(df[k].sum()) for k in flags}}
     save = df[df["pct_below_52w"] <= 35].drop(columns=["Raw_RS", "Raw_RS_Old", "RS_Old", *flags])
