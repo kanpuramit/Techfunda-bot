@@ -139,12 +139,14 @@ footer {{visibility: hidden;}}
 </style>
 """, unsafe_allow_html=True)
 
-if os.path.exists("logo.png"):
-    logo_col, theme_col = st.columns([6.5, 1.8])
-    logo_col.image("logo.png", width=210)
-else:
-    title_col, theme_col = st.columns([6.5, 1.8])
-    title_col.title(f"📈 {APP_NAME}")
+title_col, theme_col = st.columns([6.5, 1.8])
+title_grad = "linear-gradient(90deg, #38bdf8, #818cf8, #c084fc)" if DARK else "linear-gradient(90deg, #1d4ed8, #4f46e5, #7c3aed)"
+title_col.markdown(f"""
+<div style="font-size:1.75rem;font-weight:900;letter-spacing:1.2px;
+background:{title_grad};-webkit-background-clip:text;-webkit-text-fill-color:transparent;
+line-height:1.2;margin-top:2px;">
+  {APP_NAME}
+</div>""", unsafe_allow_html=True)
 if theme_col.button("☀️ Light" if DARK else "🌙 Dark", use_container_width=True, key="theme_toggle"):
     st.session_state.dark_mode = not st.session_state.dark_mode
     st.rerun()
@@ -499,10 +501,24 @@ def render_breadth():
     mood = next(name for lo, hi, name, _ in zones if score < hi or hi == 100)
 
     st.subheader(f"Fear & Greed: {mood}")
-    gauge = go.Figure(go.Indicator(mode="gauge+number", value=score, gauge={
-        "axis": {"range": [0, 100]}, "bar": {"color": "#312e81", "thickness": 0.25},
-        "steps": [{"range": [lo, hi], "color": color} for lo, hi, _, color in zones]}))
-    gauge.update_layout(height=250, margin=dict(l=30, r=30, t=30, b=10), paper_bgcolor="rgba(0,0,0,0)")
+    gauge_txt = "#f8fafc" if DARK else "#0f172a"
+    gauge_bar = "#38bdf8" if DARK else "#312e81"
+    gauge = go.Figure(go.Indicator(
+        mode="gauge+number",
+        value=score,
+        number={"font": {"color": gauge_txt, "size": 48}},
+        gauge={
+            "axis": {"range": [0, 100], "tickfont": {"color": gauge_txt, "size": 12}, "tickcolor": gauge_txt},
+            "bar": {"color": gauge_bar, "thickness": 0.25},
+            "steps": [{"range": [lo, hi], "color": color} for lo, hi, _, color in zones],
+        },
+    ))
+    gauge.update_layout(
+        height=250,
+        margin=dict(l=30, r=30, t=30, b=10),
+        paper_bgcolor="rgba(0,0,0,0)",
+        font={"color": gauge_txt},
+    )
     st.plotly_chart(gauge, use_container_width=True, config={"staticPlot": True})
     st.caption(f"Ye is app ka apna indicator hai, scan: {payload.get('updated_at', '')}")
 
@@ -524,8 +540,9 @@ def render_breadth():
         st.subheader("📈 Breadth History")
         fig = go.Figure([go.Scatter(x=hist["date"], y=hist[f"dma{n}"] / hist["total"] * 100,
                                     name=f"Above {n} DMA (%)") for n in (50, 200)])
-        fig.update_layout(height=300, template="plotly_white", legend=dict(orientation="h"),
-                          margin=dict(l=10, r=10, t=10, b=10))
+        fig.update_layout(height=300, template="plotly_dark" if DARK else "plotly_white",
+                          paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
+                          legend=dict(orientation="h"), margin=dict(l=10, r=10, t=10, b=10))
         st.plotly_chart(fig, use_container_width=True)
 
     st.subheader("🤝 Bulk / Block Deals")
@@ -551,7 +568,8 @@ def render_sectors():
     c3.metric("Strongest 1D", f"{sec['1D (%)'].max()}%")
     fig = go.Figure(go.Bar(x=sec["Sector"], y=sec["1M (%)"], text=sec["1M (%)"], textposition="outside",
                            marker=dict(color=sec["1M (%)"], colorscale="RdBu")))
-    fig.update_layout(title="Sector 1-Month Performance (%)", template="plotly_white", height=380,
+    fig.update_layout(title="Sector 1-Month Performance (%)",
+                      template="plotly_dark" if DARK else "plotly_white", height=380,
                       paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)")
     st.plotly_chart(fig, use_container_width=True)
     st.dataframe(sec, use_container_width=True, hide_index=True)
