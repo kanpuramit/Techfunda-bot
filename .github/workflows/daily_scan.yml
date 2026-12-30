@@ -2,7 +2,7 @@ name: Daily NSE TechnoFunda Scan
 
 on:
   schedule:
-    - cron: '30 10 * * 1-5' # Mon-Fri 4:00 PM IST
+    - cron: '33 10 * * 1-5' # Mon-Fri 4:03 PM IST
   workflow_dispatch:
   push:
     paths:
@@ -15,8 +15,8 @@ jobs:
   run-scan:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.11'
       - run: pip install -r requirements.txt
