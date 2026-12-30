@@ -13,7 +13,7 @@ import yfinance as yf
 
 APP_NAME = "TECHNO SCANNER"  # naam yahan badlein
 
-st.set_page_config(page_title=APP_NAME, page_icon="📈", layout="wide")
+st.set_page_config(page_title=APP_NAME, page_icon="logo.png" if os.path.exists("logo.png") else "📈", layout="wide")
 
 st.markdown("""
 <style>
@@ -43,6 +43,8 @@ div[data-testid="stColumn"]:nth-of-type(3) div[data-testid="stMetric"] {backgrou
 div[data-testid="stColumn"]:nth-of-type(4) div[data-testid="stMetric"] {background:#fef3c7;}
 .stock-card {border-left:5px solid #6366f1; box-shadow:0 3px 10px rgba(15,23,42,.06);}
 .rs-box {background:linear-gradient(90deg,#6366f1,#0ea5e9);}
+#MainMenu {visibility: hidden;}
+footer {visibility: hidden;}
 </style>
 """, unsafe_allow_html=True)
 
@@ -61,7 +63,6 @@ SECTOR_INDICES = {
     "Nifty PSU Bank": "^CNXPSUBANK", "Nifty Media": "^CNXMEDIA",
 }
 
-# key: (default)
 DEFAULTS = {
     "setup_tab": "All Passed", "near_52w_pct": 25.0, "min_daily_vol": 1.0, "min_turnover": 5.0,
     "min_rs_rating": 60, "min_1d_chg": -10.0, "min_1m_ret": -20.0,
@@ -86,13 +87,13 @@ MA_FLAGS = {"only_ema_stack": "EMA Stack (Price>21>50>200)", "only_above_all_ma"
 DEFAULTS.update({k: False for k in [*FLAGS, *MA_FLAGS]})
 
 for k, v in DEFAULTS.items():
-    st.session_state[k] = st.session_state.get(k, v)  # keeps hidden filters alive
+    st.session_state[k] = st.session_state.get(k, v)
 st.session_state.setdefault("selected_stock", None)
 st.session_state.setdefault("show_filters", False)
+st.session_state.setdefault("show_deals", False)
 st.session_state.setdefault("card_limit", 40)
 
 
-# Saved filters live in this browser's localStorage, so every user keeps their own
 STORE_JS = """
 export default function ({ data, setStateValue }) {
   const KEY = "techno_scanner_filters";
@@ -113,13 +114,13 @@ def save_filters():
 
 def reset_filters():
     st.session_state.update(DEFAULTS)
-    st.session_state.saved_json = "{}"  # saved filter bhi hat jata hai
+    st.session_state.saved_json = "{}"
     st.toast("🔄 Filters default par aa gaye")
 
 
 def sync_saved_filters():
     if not hasattr(st.components, "v2"):
-        return  # purana Streamlit: save kaam nahi karega
+        return
     store = st.components.v2.component("filter_store", js=STORE_JS)
     result = store(key="filter_store", data={"value": st.session_state.get("saved_json")},
                    on_stored_change=lambda: None)
@@ -159,7 +160,7 @@ def download_nse_master():
 
 
 def get_nse_master():
-    try:  # failures are not cached
+    try:
         return download_nse_master()
     except Exception:
         return pd.DataFrame(columns=["SYMBOL", "NAME OF COMPANY", "LABEL"])
@@ -281,7 +282,7 @@ window.onresize = () => [price, rsi].forEach(c => c.applyOptions({width: documen
 def draw_chart(df, mas, bars):
     days = [d.strftime("%Y-%m-%d") for d in df.index]
 
-    def series(column):  # blank points keep price and RSI time axes aligned
+    def series(column):
         return [{"time": t} if pd.isna(v) else {"time": t, "value": round(float(v), 2)}
                 for t, v in zip(days, df[column])]
 
@@ -299,7 +300,7 @@ def draw_chart(df, mas, bars):
     html = CHART_HTML.replace("__DATA__", json.dumps(data))
     if hasattr(st, "iframe"):
         st.iframe(html, height=640)
-    else:  # older Streamlit
+    else:
         components.html(html, height=640)
 
 
@@ -342,6 +343,18 @@ def render_stock_detail(sym):
     bars = min(len(df), {"6M": per_year // 2, "1Y": per_year, "2Y": per_year * 2, "All": len(df)}[rng])
     draw_chart(df, [(col, label + unit, clr) for on, (col, label, clr) in zip(shown, mas) if on], bars)
     st.caption(f"[Open in TradingView ↗](https://www.tradingview.com/chart/?symbol=NSE%3A{sym})")
+
+
+def render_deals():
+    st.button("⬅️ Back to Sectors", on_click=lambda: st.session_state.update(show_deals=False))
+    st.subheader("🤝 Bulk / Block Deals")
+    payload = load_latest_scan() or {}
+    deals = payload.get("deals")
+    if deals:
+        st.caption(f"Updated: {payload.get('updated_at', '')}")
+        st.dataframe(pd.DataFrame(deals), use_container_width=True, hide_index=True)
+    else:
+        st.info("Is scan me deals data nahi mila.")
 
 
 def render_breadth():
@@ -394,10 +407,9 @@ def render_breadth():
         st.plotly_chart(fig, use_container_width=True)
 
     st.subheader("🤝 Bulk / Block Deals")
-    if payload.get("deals"):
-        st.dataframe(pd.DataFrame(payload["deals"]), use_container_width=True, hide_index=True)
-    else:
-        st.caption("Is scan me deals data nahi mila.")
+    if st.button("📄 View Bulk / Block Deals →", use_container_width=True):
+        st.session_state.show_deals = True
+        st.rerun()
 
 
 def render_sectors():
@@ -469,7 +481,6 @@ def apply_filters(df):
         df = df[(df["Price (₹)"] > df[["EMA21", "MA50", "MA200"]].max(axis=1))]
     if "Turnover (Cr)" in df:
         df = df[df["Turnover (Cr)"] >= s.min_turnover]
-    # RSI / gap filters apply only when moved from default, so missing values are not dropped
     if "Gap (%)" in df and s.min_gap_pct > -10:
         df = df[df["Gap (%)"] >= s.min_gap_pct]
     for col, rng in (("d_rsi", s.d_rsi_range), ("w_rsi", s.w_rsi_range)):
@@ -567,13 +578,15 @@ s2.button("Open Chart", type="primary", use_container_width=True, on_click=open_
 
 t1, t2 = st.columns([3, 1.3])
 mode = t1.radio("Mode", ["📈 Stocks", "🧭 Sectors"], horizontal=True, label_visibility="collapsed")
-if mode == "📈 Stocks" and not st.session_state.selected_stock:
+if mode == "📈 Stocks" and not st.session_state.selected_stock and not st.session_state.show_deals:
     if t2.button("✖️ Hide Filters" if st.session_state.show_filters else "⚙️ Filters", use_container_width=True):
         st.session_state.show_filters = not st.session_state.show_filters
         st.rerun()
 
 if st.session_state.selected_stock:
     render_stock_detail(st.session_state.selected_stock)
+elif st.session_state.show_deals:
+    render_deals()
 elif mode == "🧭 Sectors":
     render_sectors()
 else:
