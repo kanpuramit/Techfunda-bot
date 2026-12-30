@@ -77,6 +77,10 @@ FLAGS = {
     "only_dpivot": ("Crossed D-Pivot", "is_dpivot_cross"),
     "only_ema_cross": ("10/20 EMA Cross", "is_ema_cross_10_20"),
     "only_d_rsi_ma": ("Daily RSI > MA", "d_rsi_above_ma"),
+    "only_new": ("Aaj Naye", "is_new"),
+    "only_vcp": ("VCP (Tight Range)", "is_vcp"),
+    "only_rs_line": ("RS Line New High", "is_rs_line_high"),
+    "only_delivery": ("Delivery ≥ 50%", "is_high_delivery"),
 }
 MA_FLAGS = {"only_ema_stack": "EMA Stack (Price>21>50>200)", "only_above_all_ma": "Above All MAs"}
 DEFAULTS.update({k: False for k in [*FLAGS, *MA_FLAGS]})
@@ -380,6 +384,21 @@ def render_breadth():
     st.markdown(f"Advance **{b['advance']}** • Decline **{b['decline']}** • "
                 f"52W High **{b['new_high']}** • 52W Low **{b['new_low']}**")
 
+    hist = pd.DataFrame(payload.get("history", []))
+    if len(hist) > 1:
+        st.subheader("📈 Breadth History")
+        fig = go.Figure([go.Scatter(x=hist["date"], y=hist[f"dma{n}"] / hist["total"] * 100,
+                                    name=f"Above {n} DMA (%)") for n in (50, 200)])
+        fig.update_layout(height=300, template="plotly_white", legend=dict(orientation="h"),
+                          margin=dict(l=10, r=10, t=10, b=10))
+        st.plotly_chart(fig, use_container_width=True)
+
+    st.subheader("🤝 Bulk / Block Deals")
+    if payload.get("deals"):
+        st.dataframe(pd.DataFrame(payload["deals"]), use_container_width=True, hide_index=True)
+    else:
+        st.caption("Is scan me deals data nahi mila.")
+
 
 def render_sectors():
     render_breadth()
@@ -492,9 +511,11 @@ def render_scanner(payload):
 
     if st.radio("View", ["📊 Table", "📱 Cards"], horizontal=True) == "📱 Cards":
         badges = [("is_fresh_bo", "bo", "🔥 52W Breakout"), ("is_pocket_pivot", "pp", "⚡ Pocket Pivot"),
-                  ("is_stage2", "s2", "Stage 2"), ("above_21", "ema", "Above 21 EMA")]
+                  ("is_stage2", "s2", "Stage 2"), ("above_21", "ema", "Above 21 EMA"),
+                  ("is_new", "bo", "🆕 Aaj Naya"), ("is_vcp", "s2", "VCP"),
+                  ("is_rs_line_high", "pp", "RS Line High"), ("is_high_delivery", "ema", "High Delivery")]
         for _, r in df.head(st.session_state.card_limit).iterrows():
-            tags = "".join(f'<span class="badge badge-{css}">{text}</span>' for col, css, text in badges if r[col])
+            tags = "".join(f'<span class="badge badge-{css}">{text}</span>' for col, css, text in badges if r.get(col))
             if r["Daily Vol"] >= 10:
                 tags += '<span class="badge badge-bo">⚠️ Volume outlier</span>'
             clr = "#15803d" if r["1D (%)"] >= 0 else "#dc2626"
@@ -520,6 +541,7 @@ def render_scanner(payload):
             "RS (100)",
             "RS Δ",
             "Daily Vol",
+            "Deliv %",
             "Turnover (Cr)",
             "1M (%)",
             "From 50MA (%)",

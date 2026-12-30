@@ -31,7 +31,60 @@ def pct(new, old):
     return (new - old) / old * 100 if old > 0 else 0.0
 
 
-def analyse(sym, hist):
+def naive(s):
+    if s.index.tz is not None:
+        s = s.tz_localize(None)
+    return s
+
+
+def nse_csv(url):
+    try:
+        r = requests.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=20)
+        r.raise_for_status()
+        df = pd.read_csv(io.StringIO(r.text), skipinitialspace=True)
+        df.columns = df.columns.str.strip()
+        return df
+    except Exception as e:
+        print(f"{url}: {e}")
+        return pd.DataFrame()
+
+
+def get_delivery(day):
+    df = nse_csv("https://nsearchives.nseindia.com/products/content/"
+                 f"sec_bhavdata_full_{day:%d%m%Y}.csv")
+    if not {"SYMBOL", "SERIES", "DELIV_PER"} <= set(df.columns):
+        return {}
+    df = df[df["SERIES"].astype(str).str.strip().isin(["EQ", "BE"])]
+    per = pd.to_numeric(df["DELIV_PER"], errors="coerce")
+    return {str(s).strip(): float(p) for s, p in zip(df["SYMBOL"], per) if pd.notna(p)}
+
+
+def get_deals():
+    deals = []
+    for kind in ("bulk", "block"):
+        df = nse_csv(f"https://nsearchives.nseindia.com/content/equities/{kind}.csv")
+        if "Symbol" in df and "Client Name" in df:
+            df = df.assign(Type=kind.title())
+            deals += json.loads(df.drop(columns=["Remarks"], errors="ignore").to_json(orient="records"))
+    return deals
+
+
+def update_history(day, breadth, signals):
+    try:
+        with open("history.json", encoding="utf-8") as f:
+            history = json.load(f)
+    except FileNotFoundError:
+        history = {}
+    older = [d for d in history if d < day]
+    previous = set(history[max(older)]["signals"]) if older else None
+    history[day] = {"breadth": breadth, "signals": signals}
+    history = {d: history[d] for d in sorted(history)[-250:]}
+    with open("history.json", "w", encoding="utf-8") as f:
+        json.dump(history, f)
+    return previous, history
+
+
+def analyse(sym, hist, nifty):
     c, h, l, o, v = (hist[k] for k in ["Close", "High", "Low", "Open", "Volume"])
     cmp, prev = float(c.iloc[-1]), float(c.iloc[-2])
     high_52w = float(h.iloc[-252:].max())
@@ -62,8 +115,21 @@ def analyse(sym, hist):
     def crossed(level):
         return bool(cmp > level and prev <= level)
 
+    # VCP (simple): range aur volume dono sikud rahe hon, price high ke paas
+    is_vcp = bool(tr.iloc[-10:].mean() < 0.7 * tr.iloc[-50:].mean()
+                  and v.iloc[-10:].mean() < v.iloc[-50:].mean()
+                  and cmp > ma50 and below <= 15)
+    rs_high = False
+    if nifty is not None:
+        line = (naive(c) / nifty.reindex(naive(c).index).ffill()).iloc[-252:]
+        # RS line naye high par, price abhi 52W high ke neeche
+        rs_high = bool(line.iloc[-1] >= line.max() and cmp < high_52w
+                       and cmp <= h.iloc[-253:-1].max())
+
     return {
         "Symbol": sym,
+        "is_vcp": is_vcp,
+        "is_rs_line_high": rs_high,
         **{f"dma{n}": bool(cmp > c.iloc[-n:].mean()) for n in (20, 50, 100, 200)},
         "advance": bool(cmp > prev),
         "decline": bool(cmp < prev),
@@ -124,7 +190,15 @@ def send_telegram_alert(df_top, total_scanned, scan_time):
 
 def main():
     symbols = get_all_nse_symbols()
-    rows, errors = [], 0
+    rows, errors, last_day = [], 0, None
+    try:
+        nifty = naive(yf.Ticker("^NSEI").history(period="2y")["Close"].dropna())
+        nifty.index = nifty.index.normalize()
+        if nifty.empty:
+            nifty = None
+    except Exception as e:
+        print("Nifty data nahi mila:", e)
+        nifty = None
     for i in range(0, len(symbols), 50):
         batch = [f"{s}.NS" for s in symbols[i:i + 50]]
         try:
@@ -138,7 +212,9 @@ def main():
                 hist = data[ticker] if isinstance(data.columns, pd.MultiIndex) else data
                 hist = hist.dropna()
                 if len(hist) >= 220:
-                    rows.append(analyse(ticker[:-3], hist))
+                    rows.append(analyse(ticker[:-3], hist, nifty))
+                    day = hist.index[-1].date()
+                    last_day = day if last_day is None else max(last_day, day)
             except Exception as e:
                 errors += 1
                 print(f"{ticker}: {e}")
@@ -152,11 +228,21 @@ def main():
     df["RS Δ"] = df["RS (100)"] - df["RS_Old"]
     flags = ["dma20", "dma50", "dma100", "dma200", "advance", "decline", "new_high", "new_low"]
     breadth = {"total": len(df), **{k: int(df[k].sum()) for k in flags}}
+    delivery = get_delivery(last_day)
+    df["Deliv %"] = df["Symbol"].map(delivery)
+    df["is_high_delivery"] = df["Deliv %"] >= 50
+    base = df[(df["pct_below_52w"] <= 25) & (df["Daily Vol"] >= 1)
+              & (df["RS (100)"] >= 60) & (df["Turnover (Cr)"] >= 5)]
+    previous, history = update_history(last_day.isoformat(), breadth, base["Symbol"].tolist())
+    new = set() if previous is None else set(base["Symbol"]) - previous
+    df["is_new"] = df["Symbol"].isin(new)
     save = df[df["pct_below_52w"] <= 35].drop(columns=["Raw_RS", "Raw_RS_Old", "RS_Old", *flags])
     save = save.sort_values(["RS (100)", "Daily Vol"], ascending=False).reset_index(drop=True)
 
     scan_time = datetime.now(IST).strftime("%d %b %Y, %I:%M %p IST")
     payload = {"updated_at": scan_time, "total_scanned": len(df), "breadth": breadth,
+               "deals": get_deals(),
+               "history": [{"date": d, **x["breadth"]} for d, x in history.items()],
                "stocks": json.loads(save.to_json(orient="records"))}
     with open("latest_scan.json", "w", encoding="utf-8") as f:
         json.dump(payload, f)
