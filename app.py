@@ -596,21 +596,20 @@ def render_filters():
         },))
 
         st.radio("Setup Focus", ["All Passed", "Just Broke Out", "Basing (Near High)"], key="setup_tab", horizontal=True)
-        cols = st.columns(3)
+        cols = st.columns(2)
         labels = {**{k: v[0] for k, v in FLAGS.items()}, **MA_FLAGS}
         for i, (key, label) in enumerate(labels.items()):
-            cols[i % 3].checkbox(label, key=key)
-        a, b = st.columns(2)
-        a.slider("Near 52-week high (Within %)", 1.0, 35.0, step=0.5, key="near_52w_pct")
-        a.slider("Volume (Daily vs 20D Avg)", 0.5, 5.0, step=0.1, key="min_daily_vol")
-        a.slider("Min Avg Turnover (₹ Cr)", 0.0, 100.0, step=1.0, key="min_turnover")
-        a.slider("Min RS Rating", 1, 100, key="min_rs_rating")
-        a.slider("Daily RSI Range", 0.0, 100.0, step=1.0, key="d_rsi_range")
-        b.slider("Min 1D Change (%)", -10.0, 15.0, step=0.5, key="min_1d_chg")
-        b.slider("Min 1M Return (%)", -20.0, 50.0, step=1.0, key="min_1m_ret")
-        b.slider("% From 50MA Range", -15.0, 50.0, step=1.0, key="from_50ma_range")
-        b.slider("Min Gap Up (%)", -10.0, 10.0, step=0.5, key="min_gap_pct")
-        b.slider("Weekly RSI Range", 0.0, 100.0, step=1.0, key="w_rsi_range")
+            cols[i % 2].checkbox(label, key=key)
+        st.slider("Near 52-week high (Within %)", 1.0, 35.0, step=0.5, key="near_52w_pct")
+        st.slider("Volume (Daily vs 20D Avg)", 0.5, 5.0, step=0.1, key="min_daily_vol")
+        st.slider("Min Avg Turnover (₹ Cr)", 0.0, 100.0, step=1.0, key="min_turnover")
+        st.slider("Min RS Rating", 1, 100, key="min_rs_rating")
+        st.slider("Daily RSI Range", 0.0, 100.0, step=1.0, key="d_rsi_range")
+        st.slider("Min 1D Change (%)", -10.0, 15.0, step=0.5, key="min_1d_chg")
+        st.slider("Min 1M Return (%)", -20.0, 50.0, step=1.0, key="min_1m_ret")
+        st.slider("% From 50MA Range", -15.0, 50.0, step=1.0, key="from_50ma_range")
+        st.slider("Min Gap Up (%)", -10.0, 10.0, step=0.5, key="min_gap_pct")
+        st.slider("Weekly RSI Range", 0.0, 100.0, step=1.0, key="w_rsi_range")
 
 
 def apply_filters(df):
