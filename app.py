@@ -1,710 +1,358 @@
-import io
-import json
-import os
-from datetime import datetime, timedelta, timezone
-
-import numpy as np
-import pandas as pd
-import plotly.graph_objects as go
-import requests
 import streamlit as st
-import streamlit.components.v1 as components
-import yfinance as yf
+import pandas as pd
+import numpy as np
+from datetime import datetime
 
-APP_NAME = "TECHNO SCANNER"  # naam yahan badlein
+# Page Configuration
+st.set_page_config(
+    page_title="TECHNO SCANNER • v4",
+    page_icon="📈",
+    layout="wide",
+    initial_sidebar_state="collapsed"
+)
 
-st.set_page_config(page_title=APP_NAME, page_icon="logo.png" if os.path.exists("logo.png") else "📈", layout="wide")
-
+# ===== 1. EMERALD & MINT UI + DARK MODE AUTO-FIX CSS =====
 st.markdown("""
 <style>
-.block-container {padding-top: 1.1rem !important; padding-bottom: 1rem !important; max-width: 100%;}
-div[data-testid="stVerticalBlock"] {gap: 0.4rem !important;}
-.stApp {background:linear-gradient(160deg,#eef6ff 0%,#f5f0ff 50%,#fff4ec 100%); color:#0f172a;}
-header[data-testid="stHeader"] {background:transparent; height: 1.8rem;}
-h1,h2,h3,label,p,.stCaption,div[data-testid="stMetricValue"],div[data-testid="stMetricLabel"] {color:#0f172a !important;}
-h1 {color:#4338ca !important; padding: 0 !important; margin: 0 !important; font-size: 1.7rem !important;}
-.stCaption {margin-top: -0.25rem !important; margin-bottom: 0.2rem !important;}
-.stButton > button, .stDownloadButton > button {background:#fff; color:#0f172a; border:1px solid #cbd5e1; border-radius:8px; padding: 0.35rem 0.5rem; min-height: 2.2rem;}
-.stButton > button[kind="primary"] {background:linear-gradient(90deg,#6366f1,#0ea5e9); border:none;}
-.stButton > button[kind="primary"] p {color:#fff !important;}
-.stDownloadButton > button {background:#ecfdf5; border-color:#a7f3d0;}
-div[data-baseweb="select"] > div {background:#fff; color:#0f172a;}
-
-/* Force Stocks / Sectors / Filters & Table / Cards buttons into a single row on mobile */
-@media (max-width: 640px) {
-  div[data-testid="stHorizontalBlock"] {
-    flex-wrap: nowrap !important;
-    gap: 0.35rem !important;
-  }
-  div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"] {
-    flex: 1 1 0% !important;
-    min-width: 0 !important;
-  }
-  div[data-testid="stHorizontalBlock"] button {
-    font-size: 0.82rem !important;
-    padding: 0.3rem 0.25rem !important;
-  }
+/* Compact Layout & Header Spacing */
+.block-container {
+    padding-top: 1.0rem !important;
+    padding-bottom: 2.0rem !important;
+    padding-left: 0.75rem !important;
+    padding-right: 0.75rem !important;
+    max-width: 100% !important;
+}
+header[data-testid="stHeader"] {
+    background: transparent !important;
 }
 
-/* 4-card single row grid (works on mobile + desktop) */
-.metrics-row {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 8px;
-  margin: 6px 0 8px 0;
+/* Light Mode Variables (Demo 1: Emerald & Mint) */
+:root {
+    --ts-primary: #0f766e;
+    --ts-primary-hover: #115e59;
+    --ts-title: #0f766e;
+    --ts-subtitle: #475569;
+    --ts-card-scanned-bg: #e0f2fe;
+    --ts-card-scanned-text: #0c4a6e;
+    --ts-card-matches-bg: #dcfce7;
+    --ts-card-matches-text: #14532d;
+    --ts-card-breakout-bg: #fee2e2;
+    --ts-card-breakout-text: #7f1d1d;
+    --ts-card-pivot-bg: #fef3c7;
+    --ts-card-pivot-text: #78350f;
+    --ts-btn-bg: #ffffff;
+    --ts-btn-border: #cbd5e1;
+    --ts-btn-text: #0f172a;
+    --ts-expander-bg: #ecfdf5;
+    --ts-expander-border: #a7f3d0;
+    --ts-badge-bg: #0f766e;
 }
-.metric-card {
-  border-radius: 12px;
-  padding: 10px 6px;
-  text-align: center;
-  box-shadow: 0 3px 10px rgba(99,102,241,.10);
-}
-.metric-card .m-label {
-  font-size: 11px;
-  font-weight: 600;
-  color: #334155;
-  margin-bottom: 4px;
-  line-height: 1.15;
-}
-.metric-card .m-val {
-  font-size: 20px;
-  font-weight: 800;
-  color: #0f172a;
-  line-height: 1.1;
-}
-.m-blue {background: #e0f2fe;}
-.m-green {background: #dcfce7;}
-.m-red {background: #ffe4e6;}
-.m-yellow {background: #fef3c7;}
 
-.stock-card, .sm-card {background:#fff; color:#0f172a; border:1px solid #e2e8f0; border-radius:10px; padding:8px 12px; margin-bottom:4px;}
-.stock-card {border-left:5px solid #6366f1; box-shadow:0 3px 10px rgba(15,23,42,.06);}
-.badge {display:inline-block; padding:1px 8px; border-radius:6px; font-size:11px; font-weight:600; margin:3px 5px 0 0;}
-.badge-bo {background:#ffe4e6; color:#be123c;}
-.badge-pp {background:#dbeafe; color:#1d4ed8;}
-.badge-s2 {background:#f3e8ff; color:#7e22ce;}
-.badge-ema {background:#dcfce7; color:#15803d;}
-.rs-box {background:linear-gradient(90deg,#6366f1,#0ea5e9); color:#fff; padding:2px 10px; border-radius:6px; font-weight:700; font-size:13px;}
-#MainMenu {visibility: hidden;}
-footer {visibility: hidden;}
+/* Dark Mode Auto-Fix */
+@media (prefers-color-scheme: dark) {
+    :root {
+        --ts-primary: #14b8a6;
+        --ts-primary-hover: #0d9488;
+        --ts-title: #2dd4bf;
+        --ts-subtitle: #94a3b8;
+        --ts-card-scanned-bg: #082f49;
+        --ts-card-scanned-text: #bae6fd;
+        --ts-card-matches-bg: #052e16;
+        --ts-card-matches-text: #bbf7d0;
+        --ts-card-breakout-bg: #450a0a;
+        --ts-card-breakout-text: #fecaca;
+        --ts-card-pivot-bg: #451a03;
+        --ts-card-pivot-text: #fde68a;
+        --ts-btn-bg: #1e293b;
+        --ts-btn-border: #334155;
+        --ts-btn-text: #f1f5f9;
+        --ts-expander-bg: #0f172a;
+        --ts-expander-border: #1e293b;
+        --ts-badge-bg: #0d9488;
+    }
+}
+
+/* Brand Header */
+.ts-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 2px;
+}
+.ts-title {
+    font-size: 26px;
+    font-weight: 800;
+    letter-spacing: -0.5px;
+    color: var(--ts-title);
+    margin: 0;
+    line-height: 1.1;
+}
+.ts-subtitle {
+    font-size: 12px;
+    color: var(--ts-subtitle);
+    margin: 0 0 10px 0;
+}
+
+/* Buttons */
+div.stButton > button[kind="primary"] {
+    background-color: var(--ts-primary) !important;
+    color: #ffffff !important;
+    border: 1px solid var(--ts-primary) !important;
+    border-radius: 10px !important;
+    font-weight: 600 !important;
+    padding: 0.4rem 0.65rem !important;
+    width: 100%;
+}
+div.stButton > button[kind="primary"]:hover {
+    background-color: var(--ts-primary-hover) !important;
+    border-color: var(--ts-primary-hover) !important;
+}
+div.stButton > button[kind="secondary"] {
+    background-color: var(--ts-btn-bg) !important;
+    color: var(--ts-btn-text) !important;
+    border: 1px solid var(--ts-btn-border) !important;
+    border-radius: 10px !important;
+    font-weight: 500 !important;
+    padding: 0.4rem 0.5rem !important;
+    width: 100%;
+}
+
+/* Last Auto-Scan Line */
+.ts-scan-time {
+    font-size: 12px;
+    color: var(--ts-subtitle);
+    margin: 6px 0 6px 0;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+.ts-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background-color: #10b981;
+    display: inline-block;
+}
+
+/* 4-Column Stat Cards */
+.ts-metrics-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+    margin: 6px 0 10px 0;
+}
+.ts-card {
+    border-radius: 12px;
+    padding: 10px 6px;
+    text-align: center;
+    font-family: sans-serif;
+}
+.ts-card .lbl {
+    font-size: 11px;
+    font-weight: 600;
+    opacity: 0.88;
+    margin-bottom: 2px;
+}
+.ts-card .val {
+    font-size: 19px;
+    font-weight: 800;
+    line-height: 1.1;
+}
+.ts-scanned  { background: var(--ts-card-scanned-bg);  color: var(--ts-card-scanned-text); }
+.ts-matches  { background: var(--ts-card-matches-bg);  color: var(--ts-card-matches-text); }
+.ts-breakout { background: var(--ts-card-breakout-bg); color: var(--ts-card-breakout-text); }
+.ts-pivot    { background: var(--ts-card-pivot-bg);    color: var(--ts-card-pivot-text); }
+
+/* Expander (Copy Tickers) */
+div[data-testid="stExpander"] {
+    background-color: var(--ts-expander-bg) !important;
+    border: 1px solid var(--ts-expander-border) !important;
+    border-radius: 10px !important;
+    margin-bottom: 10px !important;
+}
+
+/* Selection Action Banner */
+.ts-selection-bar {
+    background-color: var(--ts-badge-bg);
+    color: #ffffff;
+    padding: 10px 14px;
+    border-radius: 10px;
+    font-size: 13px;
+    font-weight: 600;
+    margin: 8px 0;
+}
 </style>
 """, unsafe_allow_html=True)
 
-if os.path.exists("logo.png"):
-    logo_col, title_col = st.columns([1, 8])
-    logo_col.image("logo.png", width=52)
-    title_col.title(APP_NAME)
-else:
-    st.title(f"📈 {APP_NAME}")
-st.caption("All-NSE Technical Breakout • Pro Candlestick Charts • Sector Strength • v4")
+# ===== 2. SESSION STATE INITIALIZATION =====
+if "active_tab" not in st.session_state:
+    st.session_state.active_tab = "Stocks"
+if "view_mode" not in st.session_state:
+    st.session_state.view_mode = "Table"
+if "selected_ticker" not in st.session_state:
+    st.session_state.selected_ticker = None
 
-SECTOR_INDICES = {
-    "Nifty Bank": "^NSEBANK", "Nifty IT": "^CNXIT", "Nifty Pharma": "^CNXPHARMA",
-    "Nifty Auto": "^CNXAUTO", "Nifty Metal": "^CNXMETAL", "Nifty Energy": "^CNXENERGY",
-    "Nifty FMCG": "^CNXFMCG", "Nifty Realty": "^CNXREALTY",
-    "Nifty PSU Bank": "^CNXPSUBANK", "Nifty Media": "^CNXMEDIA",
-}
+# ===== 3. SAMPLE DATA (Replace with your live CSV / Angel One SmartAPI loader) =====
+@st.cache_data
+def load_scan_data():
+    data = [
+        {"Select": False, "Symbol": "DIVISLAB",   "Price (₹)": 13290.00, "1D (%)": 0.28,  "RS (100)": 99, "Sector": "Pharma",      "Signal": "Pocket Pivot"},
+        {"Select": False, "Symbol": "ATHERENERG", "Price (₹)": 2100.00,  "1D (%)": -2.78, "RS (100)": 99, "Sector": "Auto & EV",   "Signal": "Consolidation"},
+        {"Select": False, "Symbol": "LAURUSLABS", "Price (₹)": 2631.30,  "1D (%)": -8.37, "RS (100)": 98, "Sector": "Pharma",      "Signal": "Pullback"},
+        {"Select": False, "Symbol": "KRISHANA",   "Price (₹)": 250.03,   "1D (%)": -3.27, "RS (100)": 98, "Sector": "Chemicals",   "Signal": "Pocket Pivot"},
+        {"Select": False, "Symbol": "SAILIFE",    "Price (₹)": 2230.00,  "1D (%)": -0.45, "RS (100)": 98, "Sector": "Pharma",      "Signal": "Stage 2"},
+        {"Select": False, "Symbol": "ARIS",       "Price (₹)": 187.16,   "1D (%)": 0.61,  "RS (100)": 98, "Sector": "Infra",       "Signal": "Breakout"},
+        {"Select": False, "Symbol": "GLENMARK",   "Price (₹)": 3412.50,  "1D (%)": 3.01,  "RS (100)": 98, "Sector": "Pharma",      "Signal": "Breakout"},
+        {"Select": False, "Symbol": "LUMAXTECH",  "Price (₹)": 2750.20,  "1D (%)": 1.24,  "RS (100)": 98, "Sector": "Auto Ancil",  "Signal": "Pocket Pivot"},
+    ]
+    return pd.DataFrame(data)
 
-DEFAULTS = {
-    "setup_tab": "All Passed", "near_52w_pct": 25.0, "min_daily_vol": 1.0, "min_turnover": 5.0,
-    "min_rs_rating": 60, "min_1d_chg": -10.0, "min_1m_ret": -20.0,
-    "from_50ma_range": (-10.0, 35.0), "min_gap_pct": -10.0,
-    "d_rsi_range": (0.0, 100.0), "w_rsi_range": (0.0, 100.0),
-}
-FLAGS = {
-    "only_stage2": ("Stage 2 (Trend)", "is_stage2"),
-    "only_pocket_pivot": ("Pocket Pivot", "is_pocket_pivot"),
-    "only_above_21ema": ("Above 21 EMA", "above_21"),
-    "only_darvas": ("Darvas Box BO", "is_darvas_bo"),
-    "only_fractal": ("Fractal Breakout", "is_fractal_bo"),
-    "only_dpivot": ("Crossed D-Pivot", "is_dpivot_cross"),
-    "only_ema_cross": ("10/20 EMA Cross", "is_ema_cross_10_20"),
-    "only_d_rsi_ma": ("Daily RSI > MA", "d_rsi_above_ma"),
-    "only_new": ("Aaj Naye", "is_new"),
-    "only_vcp": ("VCP (Tight Range)", "is_vcp"),
-    "only_tight3": ("3-Day Tight", "is_tight3"),
-    "only_inside_bar": ("Inside Bar", "is_inside_bar"),
-    "only_nr7": ("NR7 (Narrowest 7D)", "is_nr7"),
-    "only_rs_line": ("RS Line New High", "is_rs_line_high"),
-    "only_delivery": ("Delivery ≥ 50%", "is_high_delivery"),
-}
-MA_FLAGS = {"only_ema_stack": "EMA Stack (Price>21>50>200)", "only_above_all_ma": "Above All MAs"}
-DEFAULTS.update({k: False for k in [*FLAGS, *MA_FLAGS]})
+df = load_scan_data()
 
-for k, v in DEFAULTS.items():
-    st.session_state[k] = st.session_state.get(k, v)
-st.session_state.setdefault("selected_stock", None)
-st.session_state.setdefault("show_filters", False)
-st.session_state.setdefault("show_deals", False)
-st.session_state.setdefault("card_limit", 40)
-st.session_state.setdefault("mode", "Stocks")
-st.session_state.setdefault("view_mode", "Table")
+# ===== 4. HEADER =====
+st.markdown("""
+<div class="ts-header">
+    <span style="font-size:26px;">📊</span>
+    <span class="ts-title">TECHNO SCANNER</span>
+</div>
+<div class="ts-subtitle">All-NSE Technical Breakout • Pro Candlestick Charts • Sector Strength • v4</div>
+""", unsafe_allow_html=True)
 
-
-STORE_JS = """
-export default function ({ data, setStateValue }) {
-  const KEY = "techno_scanner_filters";
-  let stored = "{}";
-  try {
-    if (data && data.value !== null) localStorage.setItem(KEY, data.value);
-    stored = localStorage.getItem(KEY) || "{}";
-  } catch (e) {}
-  setStateValue("stored", stored);
-}
-"""
-
-
-def save_filters():
-    st.session_state.saved_json = json.dumps({k: st.session_state[k] for k in DEFAULTS})
-    st.toast("✅ Filter save ho gaya")
-
-
-def reset_filters():
-    st.session_state.update(DEFAULTS)
-    st.session_state.saved_json = "{}"
-    st.toast("🔄 Filters default par aa gaye")
-
-
-def sync_saved_filters():
-    if not hasattr(st.components, "v2"):
-        return
-    store = st.components.v2.component("filter_store", js=STORE_JS)
-    result = store(key="filter_store", data={"value": st.session_state.get("saved_json")},
-                   on_stored_change=lambda: None)
-    if result.stored is None or st.session_state.get("filters_loaded"):
-        return
-    st.session_state.filters_loaded = True
-    try:
-        for k, v in json.loads(result.stored).items():
-            if k in DEFAULTS:
-                st.session_state[k] = tuple(v) if isinstance(DEFAULTS[k], tuple) else v
-    except (ValueError, TypeError, AttributeError):
-        pass
-
-
-sync_saved_filters()
-
-
-def open_stock(sym):
-    st.session_state.selected_stock = sym
-
-
-def open_from_search():
-    label = st.session_state.search_box
-    if label:
-        open_stock(label.split(" — ")[0].strip())
-
-
-@st.cache_data(ttl=86400)
-def download_nse_master():
-    url = "https://nsearchives.nseindia.com/content/equities/EQUITY_L.csv"
-    r = requests.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=20)
-    r.raise_for_status()
-    df = pd.read_csv(io.StringIO(r.text))
-    df["SYMBOL"] = df["SYMBOL"].astype(str).str.strip()
-    df["LABEL"] = df["SYMBOL"] + " — " + df["NAME OF COMPANY"].astype(str).str.strip()
-    return df[["SYMBOL", "NAME OF COMPANY", "LABEL"]]
-
-
-def get_nse_master():
-    try:
-        return download_nse_master()
-    except Exception:
-        return pd.DataFrame(columns=["SYMBOL", "NAME OF COMPANY", "LABEL"])
-
-
-def compute_rsi(series, period=14):
-    d = series.diff()
-    gain = d.clip(lower=0).ewm(alpha=1 / period, min_periods=period, adjust=False).mean()
-    loss = (-d.clip(upper=0)).ewm(alpha=1 / period, min_periods=period, adjust=False).mean()
-    return 100 - 100 / (1 + gain / loss)
-
-
-@st.cache_data(ttl=1800)
-def fetch_sector_analysis():
-    rows = []
-    for name, ticker in SECTOR_INDICES.items():
-        try:
-            close = yf.Ticker(ticker).history(period="1y")["Close"].dropna()
-            if len(close) < 70:
-                continue
-            cmp = float(close.iloc[-1])
-            ret = {n: round((cmp / float(close.iloc[-i]) - 1) * 100, 2)
-                   for n, i in (("1D (%)", 2), ("1W (%)", 6), ("1M (%)", 22), ("3M (%)", 64))}
-            ma20 = close.rolling(20).mean().iloc[-1]
-            ma50 = close.rolling(50).mean().iloc[-1]
-            trend = "🔥 Leading" if cmp > ma20 > ma50 else "📈 Improving" if cmp > ma50 else "❄️ Weak"
-            rows.append({"Sector": name, "Level": round(cmp, 2), **ret, "Trend": trend})
-        except Exception:
-            continue
-    if not rows:
-        return pd.DataFrame()
-    df = pd.DataFrame(rows)
-    df["RS (100)"] = ((0.6 * df["3M (%)"] + 0.4 * df["1M (%)"]).rank(pct=True) * 100).round().astype(int)
-    return df.sort_values("RS (100)", ascending=False).reset_index(drop=True)
-
-
-@st.cache_data(ttl=900)
-def download_chart(symbol, interval):
-    period = {"1d": "2y", "1wk": "5y", "1mo": "max"}[interval]
-    df = yf.Ticker(f"{symbol}.NS").history(period=period, interval=interval).dropna()
-    if df.empty:
-        raise ValueError("no data")
-    c = df["Close"]
-    df["MA10"] = c.rolling(10).mean()
-    df["MA21"] = c.ewm(span=21, adjust=False).mean()
-    df["MA50"] = c.rolling(50).mean()
-    df["MA200"] = c.rolling(200).mean()
-    df["VOL_MA"] = df["Volume"].rolling(20).mean()
-    df["RSI"] = compute_rsi(c)
-    df["RSI_MA"] = df["RSI"].rolling(14).mean()
-    return df
-
-
-def fetch_chart(symbol, interval):
-    try:
-        return download_chart(symbol, interval)
-    except Exception:
-        return pd.DataFrame()
-
-
-@st.cache_data(ttl=300)
-def load_latest_scan():
-    try:
-        with open("latest_scan.json", encoding="utf-8") as f:
-            return json.load(f)
-    except (OSError, ValueError):
-        return None
-
-
-CHART_HTML = """
-<style>body{margin:0;background:#fff;font:12px sans-serif;color:#0f172a}
-button{padding:6px 14px;border:1px solid #cbd5e1;background:#fff;border-radius:6px}
-#bar{display:flex;gap:6px;margin-bottom:4px}#info{min-height:30px}
-#price,#rsi{touch-action:pan-y}</style>
-<div id="bar"><button id="in">＋</button><button id="out">－</button><button id="reset">Reset</button></div>
-<div id="info"></div><div id="price"></div><div id="rsi"></div>
-<script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
-<script>
-const D = __DATA__, N = D.candles.length;
-const make = (id, height) => LightweightCharts.createChart(document.getElementById(id), {
-  height, autoSize: false, width: document.body.clientWidth,
-  layout: {background: {color: '#fff'}, textColor: '#334155'},
-  grid: {vertLines: {color: '#f1f5f9'}, horzLines: {color: '#f1f5f9'}},
-  rightPriceScale: {minimumWidth: 70}, crosshair: {mode: 0},
-  handleScroll: {vertTouchDrag: false}, handleScale: {pinch: true, mouseWheel: true}});
-const price = make('price', 420), rsi = make('rsi', 140);
-const candles = price.addCandlestickSeries({upColor: '#16a34a', downColor: '#dc2626', borderVisible: false,
-  wickUpColor: '#16a34a', wickDownColor: '#dc2626'});
-candles.setData(D.candles);
-const vol = price.addHistogramSeries({priceScaleId: 'vol', priceFormat: {type: 'volume'}, lastValueVisible: false, priceLineVisible: false});
-vol.setData(D.volume);
-price.priceScale('vol').applyOptions({scaleMargins: {top: 0.82, bottom: 0}});
-candles.priceScale().applyOptions({scaleMargins: {top: 0.05, bottom: 0.2}});
-const line = (chart, l) => chart.addLineSeries({color: l.color, lineWidth: 1, title: l.name,
-  priceLineVisible: false}).setData(l.data);
-D.mas.forEach(l => line(price, l));
-(D.levels || []).forEach(lv => candles.createPriceLine({
-  price: lv.price, color: lv.color, lineWidth: 1, lineStyle: 2,
-  axisLabelVisible: true, title: lv.title
-}));
-D.rsi.forEach(l => line(rsi, l));
-let syncing = false;
-[[price, rsi], [rsi, price]].forEach(([a, b]) => a.timeScale().subscribeVisibleLogicalRangeChange(r => {
-  if (syncing || !r) return;
-  syncing = true; b.timeScale().setVisibleLogicalRange(r); syncing = false;
-}));
-const reset = () => price.timeScale().setVisibleLogicalRange({from: N - D.bars, to: N + 2});
-const zoom = f => { const r = price.timeScale().getVisibleLogicalRange();
-  price.timeScale().setVisibleLogicalRange({from: r.to - (r.to - r.from) * f, to: r.to}); };
-document.getElementById('in').onclick = () => zoom(0.7);
-document.getElementById('out').onclick = () => zoom(1.4);
-document.getElementById('reset').onclick = reset;
-const show = i => { const c = D.candles[i];
-  if (c) document.getElementById('info').textContent =
-    `${c.time}  O ${c.open}  H ${c.high}  L ${c.low}  C ${c.close}  Vol ${(D.volume[i].value/1e5).toFixed(2)} L`; };
-price.subscribeCrosshairMove(p => show(p.time ? D.candles.findIndex(c => c.time === p.time) : N - 1));
-show(N - 1); reset();
-window.onresize = () => [price, rsi].forEach(c => c.applyOptions({width: document.body.clientWidth}));
-</script>
-"""
-
-
-def draw_chart(df, mas, bars):
-    days = [d.strftime("%Y-%m-%d") for d in df.index]
-
-    def series(column):
-        return [{"time": t} if pd.isna(v) else {"time": t, "value": round(float(v), 2)}
-                for t, v in zip(days, df[column])]
-
-    data = {
-        "bars": bars,
-        "candles": [{"time": t, "open": round(float(o), 2), "high": round(float(h), 2),
-                     "low": round(float(l), 2), "close": round(float(c), 2)}
-                    for t, o, h, l, c in zip(days, df["Open"], df["High"], df["Low"], df["Close"])],
-        "volume": [{"time": t, "value": float(v), "color": "#86efac" if c >= o else "#fca5a5"}
-                   for t, v, o, c in zip(days, df["Volume"], df["Open"], df["Close"])],
-        "mas": [{"name": name, "color": color, "data": series(col)} for col, name, color in mas],
-        "levels": [
-            {"price": round(float(df["High"].tail(252).max()), 2), "color": "#dc2626", "title": "52W High"},
-            {"price": round(float(df["High"].iloc[-21:-1].max()), 2), "color": "#2563eb", "title": "20D High"},
-            {"price": round(float(df["Low"].iloc[-21:-1].min()), 2), "color": "#64748b", "title": "20D Low"},
-        ],
-        "rsi": [{"name": "RSI", "color": "#2563eb", "data": series("RSI")},
-                {"name": "Avg", "color": "#f59e0b", "data": series("RSI_MA")}],
-    }
-    html = CHART_HTML.replace("__DATA__", json.dumps(data))
-    if hasattr(st, "iframe"):
-        st.iframe(html, height=640)
-    else:
-        components.html(html, height=640)
-
-
-def render_stock_detail(sym):
-    st.button("⬅️ Back to Scanner", on_click=open_stock, args=(None,))
-    with st.spinner(f"{sym} chart load ho raha hai..."):
-        daily, weekly = fetch_chart(sym, "1d"), fetch_chart(sym, "1wk")
-    if daily.empty:
-        st.error(f"**{sym}** ka data nahi mila. Thodi der baad try karein.")
-        return
-
-    name = nse_master.loc[nse_master["SYMBOL"] == sym, "NAME OF COMPANY"]
-    cmp = float(daily["Close"].iloc[-1])
-    prev = float(daily["Close"].iloc[-2]) if len(daily) > 1 else cmp
-    chg = (cmp / prev - 1) * 100
-    from_high = (cmp / float(daily["High"].tail(252).max()) - 1) * 100
-    w_rsi = weekly["RSI"].iloc[-1] if not weekly.empty else np.nan
-    color = "#15803d" if chg >= 0 else "#dc2626"
-    st.markdown(f"""
-    <div class="sm-card">
-      <b style="font-size:24px">{sym}</b> &nbsp; <b style="font-size:20px">₹{cmp:,.2f}</b>
-      <b style="color:{color}">{chg:+.2f}%</b>
-      <div style="font-size:13px;color:#6b7280">{name.iloc[0] if not name.empty else sym}</div>
-      <div style="font-size:13px">D RSI <b>{daily['RSI'].iloc[-1]:.1f}</b> • W RSI <b>{w_rsi:.1f}</b> • 52W High <b>{from_high:.1f}%</b></div>
-    </div>""", unsafe_allow_html=True)
-
-    c1, c2 = st.columns([1.2, 2])
-    tf = c1.radio("Timeframe", ["Day", "Week", "Month"], horizontal=True, label_visibility="collapsed")
-    rng = c2.radio("Range", ["6M", "1Y", "2Y", "All"], index=0, horizontal=True, label_visibility="collapsed")
-    unit = {"Day": "D", "Week": "W", "Month": "M"}[tf]
-    mas = [("MA10", "10", "#0d9488"), ("MA21", "21", "#f59e0b"),
-           ("MA50", "50", "#3b82f6"), ("MA200", "200", "#9333ea")]
-    shown = [col.checkbox(label + unit, value=True) for col, (_, label, _) in zip(st.columns(4), mas)]
-
-    df = daily if tf == "Day" else weekly if tf == "Week" else fetch_chart(sym, "1mo")
-    if df.empty:
-        st.warning("Is timeframe ka data nahi mila.")
-        return
-    per_year = {"Day": 252, "Week": 52, "Month": 12}[tf]
-    bars = min(len(df), {"6M": per_year // 2, "1Y": per_year, "2Y": per_year * 2, "All": len(df)}[rng])
-    draw_chart(df, [(col, label + unit, clr) for on, (col, label, clr) in zip(shown, mas) if on], bars)
-    st.caption(f"[Open in TradingView ↗](https://www.tradingview.com/chart/?symbol=NSE%3A{sym})")
-
-    with st.expander("🧮 Position Size Calculator"):
-        pc1, pc2, pc3, pc4 = st.columns(4)
-        cap = pc1.number_input("Capital (₹)", value=100000, step=10000, key="calc_cap")
-        risk_pct = pc2.number_input("Risk (%)", value=1.0, step=0.25, key="calc_risk")
-        entry = pc3.number_input("Entry (₹)", value=round(cmp, 2), step=1.0, key="calc_entry")
-        sl = pc4.number_input("Stop Loss (₹)", value=round(cmp * 0.95, 2), step=1.0, key="calc_sl")
-        risk_per_share = entry - sl
-        if risk_per_share > 0:
-            risk_amt = cap * (risk_pct / 100)
-            qty = int(risk_amt // risk_per_share)
-            st.success(f"Qty: **{qty}** • Position: **₹{qty * entry:,.0f}** • Max Risk: **₹{qty * risk_per_share:,.0f}**")
+# ===== 5. SEARCH + OPEN CHART ON ONE LINE =====
+c_search, c_open = st.columns([1.4, 1.0], gap="small")
+with c_search:
+    chosen_ticker = st.selectbox(
+        "Ticker search",
+        options=df["Symbol"].tolist(),
+        index=None,
+        placeholder="🔎 Ticker ya company...",
+        label_visibility="collapsed"
+    )
+with c_open:
+    if st.button("Open Chart", type="primary", use_container_width=True):
+        if chosen_ticker:
+            st.session_state.selected_ticker = chosen_ticker
+            st.toast(f"Opening {chosen_ticker} chart on TradingView...")
         else:
-            st.warning("Stop Loss, Entry se neeche rakhein.")
+            st.warning("Pehle ticker select karein.")
 
-
-def render_deals():
-    st.button("⬅️ Back to Sectors", on_click=lambda: st.session_state.update(show_deals=False))
-    st.subheader("🤝 Bulk / Block Deals")
-    payload = load_latest_scan() or {}
-    deals = payload.get("deals")
-    if deals:
-        st.caption(f"Updated: {payload.get('updated_at', '')}")
-        st.dataframe(pd.DataFrame(deals), use_container_width=True, hide_index=True)
-    else:
-        st.info("Is scan me deals data nahi mila.")
-
-
-def render_breadth():
-    payload = load_latest_scan() or {}
-    b = payload.get("breadth")
-    if not b or not b.get("total"):
-        st.info("Market breadth ke liye nayi auto_scan.py se scan dobara chalayein.")
-        return
-    total = b["total"]
-    pct = {k: v / total * 100 for k, v in b.items() if k != "total"}
-    moved = b["advance"] + b["decline"]
-    extremes = b["new_high"] + b["new_low"]
-    parts = [pct["dma20"], pct["dma50"], pct["dma200"],
-             b["advance"] / moved * 100 if moved else 50,
-             b["new_high"] / extremes * 100 if extremes else 50]
-    score = round(sum(parts) / len(parts))
-    zones = [(0, 25, "😱 Extreme Fear", "#fca5a5"), (25, 45, "😟 Fear", "#fdba74"),
-             (45, 55, "😐 Neutral", "#fde68a"), (55, 75, "🙂 Greed", "#bbf7d0"),
-             (75, 100, "🤑 Extreme Greed", "#4ade80")]
-    mood = next(name for lo, hi, name, _ in zones if score < hi or hi == 100)
-
-    st.subheader(f"Fear & Greed: {mood}")
-    gauge = go.Figure(go.Indicator(mode="gauge+number", value=score, gauge={
-        "axis": {"range": [0, 100]}, "bar": {"color": "#312e81", "thickness": 0.25},
-        "steps": [{"range": [lo, hi], "color": color} for lo, hi, _, color in zones]}))
-    gauge.update_layout(height=250, margin=dict(l=30, r=30, t=30, b=10), paper_bgcolor="rgba(0,0,0,0)")
-    st.plotly_chart(gauge, use_container_width=True, config={"staticPlot": True})
-    st.caption(f"Ye is app ka apna indicator hai, scan: {payload.get('updated_at', '')}")
-
-    st.subheader("📊 Market Breadth")
-    for n in (20, 50, 100, 200):
-        above = b[f"dma{n}"]
-        share = pct[f"dma{n}"]
-        st.markdown(f"""
-        <div class="stock-card"><b>{n} DMA</b>
-          <div style="font-size:13px">🟢 Upar <b>{above}</b> ({share:.0f}%) • 🔴 Niche/barabar <b>{total - above}</b> ({100 - share:.0f}%)</div>
-          <div style="background:#fecaca;border-radius:6px;height:9px">
-            <div style="width:{share:.1f}%;background:#4ade80;border-radius:6px;height:9px"></div></div>
-        </div>""", unsafe_allow_html=True)
-    st.markdown(f"Advance **{b['advance']}** • Decline **{b['decline']}** • "
-                f"52W High **{b['new_high']}** • 52W Low **{b['new_low']}**")
-
-    hist = pd.DataFrame(payload.get("history", []))
-    if len(hist) > 1:
-        st.subheader("📈 Breadth History")
-        fig = go.Figure([go.Scatter(x=hist["date"], y=hist[f"dma{n}"] / hist["total"] * 100,
-                                    name=f"Above {n} DMA (%)") for n in (50, 200)])
-        fig.update_layout(height=300, template="plotly_white", legend=dict(orientation="h"),
-                          margin=dict(l=10, r=10, t=10, b=10))
-        st.plotly_chart(fig, use_container_width=True)
-
-    st.subheader("🤝 Bulk / Block Deals")
-    if st.button("📄 View Bulk / Block Deals →", use_container_width=True):
-        st.session_state.show_deals = True
+# ===== 6. NAVIGATION BUTTONS (Stocks / Sectors / Filters) ON ONE LINE =====
+b1, b2, b3 = st.columns(3, gap="small")
+with b1:
+    if st.button("📈 Stocks", type="primary" if st.session_state.active_tab == "Stocks" else "secondary", use_container_width=True):
+        st.session_state.active_tab = "Stocks"
+        st.rerun()
+with b2:
+    if st.button("🧭 Sectors", type="primary" if st.session_state.active_tab == "Sectors" else "secondary", use_container_width=True):
+        st.session_state.active_tab = "Sectors"
+        st.rerun()
+with b3:
+    if st.button("⚙️ Filters", type="primary" if st.session_state.active_tab == "Filters" else "secondary", use_container_width=True):
+        st.session_state.active_tab = "Filters"
         st.rerun()
 
+# ===== 7. LAST AUTO-SCAN & 4-CARD METRICS =====
+last_scan_str = "30 Dec 2026, 11:36 PM IST"
+st.markdown(f'<div class="ts-scan-time"><span class="ts-dot"></span> Last Auto-Scan: <b>{last_scan_str}</b></div>', unsafe_allow_html=True)
 
-def render_sectors():
-    render_breadth()
-    st.subheader("🧭 NSE Sector Strength Leaderboard")
-    if st.button("🔄 Refresh Sectors", type="primary"):
-        fetch_sector_analysis.clear()
-    with st.spinner("Sector indices analyze ho rahe hain..."):
-        sec = fetch_sector_analysis()
-    if sec.empty:
-        fetch_sector_analysis.clear()
-        st.warning("Sector data nahi mila. Refresh karein.")
-        return
-    c1, c2, c3 = st.columns(3)
-    c1.metric("Top Sector", sec.iloc[0]["Sector"])
-    c2.metric("Best 1M Return", f"{sec['1M (%)'].max()}%")
-    c3.metric("Strongest 1D", f"{sec['1D (%)'].max()}%")
-    fig = go.Figure(go.Bar(x=sec["Sector"], y=sec["1M (%)"], text=sec["1M (%)"], textposition="outside",
-                           marker=dict(color=sec["1M (%)"], colorscale="RdBu")))
-    fig.update_layout(title="Sector 1-Month Performance (%)", template="plotly_white", height=380,
-                      paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)")
-    st.plotly_chart(fig, use_container_width=True)
-    st.dataframe(sec, use_container_width=True, hide_index=True)
+total_scanned = 2240
+total_matches = 210
+total_breakouts = 11
+total_pivots = 79
 
-
-def render_filters():
-    with st.container(border=True):
-        st.subheader("🎛️ Custom Filters")
-        save_col, reset_col = st.columns(2)
-        save_col.button("💾 Save filters", on_click=save_filters, type="primary", use_container_width=True)
-        reset_col.button("🔄 Reset filters", on_click=reset_filters, use_container_width=True)
-
-        def set_preset(updates):
-            st.session_state.update(DEFAULTS)
-            st.session_state.update(updates)
-
-        p1, p2, p3 = st.columns(3)
-        p1.button("🔥 Fresh 52W + Deliv", use_container_width=True, on_click=set_preset, args=({
-            "setup_tab": "Just Broke Out", "only_delivery": True, "min_rs_rating": 70, "min_daily_vol": 1.5
-        },))
-        p2.button("🎯 Stage 2 + Tight", use_container_width=True, on_click=set_preset, args=({
-            "only_stage2": True, "only_tight3": True, "min_rs_rating": 65, "near_52w_pct": 15.0
-        },))
-        p3.button("⚡ VCP + RS High", use_container_width=True, on_click=set_preset, args=({
-            "only_vcp": True, "only_rs_line": True, "only_above_21ema": True, "min_rs_rating": 70
-        },))
-
-        st.radio("Setup Focus", ["All Passed", "Just Broke Out", "Basing (Near High)"], key="setup_tab", horizontal=True)
-        cols = st.columns(3)
-        labels = {**{k: v[0] for k, v in FLAGS.items()}, **MA_FLAGS}
-        for i, (key, label) in enumerate(labels.items()):
-            cols[i % 3].checkbox(label, key=key)
-        a, b = st.columns(2)
-        a.slider("Near 52-week high (Within %)", 1.0, 35.0, step=0.5, key="near_52w_pct")
-        a.slider("Volume (Daily vs 20D Avg)", 0.5, 5.0, step=0.1, key="min_daily_vol")
-        a.slider("Min Avg Turnover (₹ Cr)", 0.0, 100.0, step=1.0, key="min_turnover")
-        a.slider("Min RS Rating", 1, 100, key="min_rs_rating")
-        a.slider("Daily RSI Range", 0.0, 100.0, step=1.0, key="d_rsi_range")
-        b.slider("Min 1D Change (%)", -10.0, 15.0, step=0.5, key="min_1d_chg")
-        b.slider("Min 1M Return (%)", -20.0, 50.0, step=1.0, key="min_1m_ret")
-        b.slider("% From 50MA Range", -15.0, 50.0, step=1.0, key="from_50ma_range")
-        b.slider("Min Gap Up (%)", -10.0, 10.0, step=0.5, key="min_gap_pct")
-        b.slider("Weekly RSI Range", 0.0, 100.0, step=1.0, key="w_rsi_range")
-
-
-def apply_filters(df):
-    s = st.session_state
-    lo, hi = s.from_50ma_range
-    df = df[(df["pct_below_52w"] <= s.near_52w_pct) & (df["Daily Vol"] >= s.min_daily_vol)
-            & (df["RS (100)"] >= s.min_rs_rating) & (df["1D (%)"] >= s.min_1d_chg)
-            & (df["1M (%)"] >= s.min_1m_ret) & df["From 50MA (%)"].between(lo, hi)]
-    if s.setup_tab == "Just Broke Out":
-        df = df[df["is_fresh_bo"]]
-    elif s.setup_tab == "Basing (Near High)":
-        df = df[~df["is_fresh_bo"]]
-    for key, (label, col) in FLAGS.items():
-        if s[key]:
-            if col in df:
-                df = df[df[col].fillna(False).astype(bool)]
-            else:
-                st.warning(f"'{label}' ka data scan file me nahi hai. Scan dobara chalayein.")
-    if s.only_ema_stack:
-        df = df[(df["Price (₹)"] > df["EMA21"]) & (df["EMA21"] > df["MA50"]) & (df["MA50"] > df["MA200"])]
-    if s.only_above_all_ma:
-        df = df[(df["Price (₹)"] > df[["EMA21", "MA50", "MA200"]].max(axis=1))]
-    if "Turnover (Cr)" in df:
-        df = df[df["Turnover (Cr)"] >= s.min_turnover]
-    if "Gap (%)" in df and s.min_gap_pct > -10:
-        df = df[df["Gap (%)"] >= s.min_gap_pct]
-    for col, rng in (("d_rsi", s.d_rsi_range), ("w_rsi", s.w_rsi_range)):
-        if col in df and tuple(rng) != (0.0, 100.0):
-            df = df[df[col].between(*rng)]
-    return df.sort_values(["RS (100)", "Daily Vol"], ascending=False).reset_index(drop=True)
-
-
-def render_scanner(payload):
-    if not payload or not payload.get("stocks"):
-        st.info("⏳ `latest_scan.json` nahi mili. GitHub Actions me scan workflow chalayein.")
-        return
-    if st.session_state.show_filters:
-        render_filters()
-
-    updated = payload.get("updated_at", "Latest")
-    st.caption(f"🟢 Last Auto-Scan: **{updated}**")
-    try:
-        when = datetime.strptime(updated, "%d %b %Y, %I:%M %p IST")
-        now = datetime.now(timezone(timedelta(hours=5, minutes=30))).replace(tzinfo=None)
-        if now - when > timedelta(days=4):
-            st.warning("⚠️ Scan data 4 din se purana hai.")
-    except ValueError:
-        pass
-
-    all_df = pd.DataFrame(payload["stocks"])
-    df = apply_filters(all_df)
-
-    total_scanned = payload.get("total_scanned", len(all_df))
-    matches = len(df)
-    breakouts = int(df["is_fresh_bo"].sum())
-    pocket_pivots = int(df["is_pocket_pivot"].sum())
-
-    st.markdown(f"""
-    <div class="metrics-row">
-      <div class="metric-card m-blue"><div class="m-label">Scanned</div><div class="m-val">{total_scanned}</div></div>
-      <div class="metric-card m-green"><div class="m-label">Matches</div><div class="m-val">{matches}</div></div>
-      <div class="metric-card m-red"><div class="m-label">Breakouts</div><div class="m-val">{breakouts}</div></div>
-      <div class="metric-card m-yellow"><div class="m-label">Pocket<br>Pivots</div><div class="m-val">{pocket_pivots}</div></div>
+st.markdown(f"""
+<div class="ts-metrics-grid">
+    <div class="ts-card ts-scanned">
+        <div class="lbl">Scanned</div>
+        <div class="val">{total_scanned}</div>
     </div>
-    """, unsafe_allow_html=True)
+    <div class="ts-card ts-matches">
+        <div class="lbl">Matches</div>
+        <div class="val">{total_matches}</div>
+    </div>
+    <div class="ts-card ts-breakout">
+        <div class="lbl">Breakouts</div>
+        <div class="val">{total_breakouts}</div>
+    </div>
+    <div class="ts-card ts-pivot">
+        <div class="lbl">Pocket Pivots</div>
+        <div class="val">{total_pivots}</div>
+    </div>
+</div>
+""", unsafe_allow_html=True)
 
-    if df.empty:
-        st.warning("Koi stock match nahi hua. Filters thode loose karein.")
-        return
+# ===== 8. COPY TICKERS FOR TRADINGVIEW =====
+with st.expander("📋 Copy Tickers for TradingView"):
+    tv_list = ", ".join([f"NSE:{sym}" for sym in df["Symbol"].tolist()])
+    st.code(tv_list, language="text")
 
-    with st.expander("📋 Copy Tickers for TradingView"):
-        st.code(", ".join("NSE:" + s for s in df["Symbol"]), language="text")
-
-    v1, v2 = st.columns(2)
-    if v1.button("📊 Table", use_container_width=True,
-                 type="primary" if st.session_state.view_mode == "Table" else "secondary"):
-        st.session_state.view_mode = "Table"
-        st.rerun()
-    if v2.button("📱 Cards", use_container_width=True,
-                 type="primary" if st.session_state.view_mode == "Cards" else "secondary"):
-        st.session_state.view_mode = "Cards"
-        st.rerun()
-
-    if st.session_state.view_mode == "Cards":
-        badges = [("is_fresh_bo", "bo", "🔥 52W Breakout"), ("is_pocket_pivot", "pp", "⚡ Pocket Pivot"),
-                  ("is_stage2", "s2", "Stage 2"), ("above_21", "ema", "Above 21 EMA"),
-                  ("is_new", "bo", "🆕 Aaj Naya"), ("is_vcp", "s2", "VCP"),
-                  ("is_tight3", "s2", "3D Tight"), ("is_inside_bar", "pp", "Inside Bar"),
-                  ("is_nr7", "ema", "NR7"), ("is_rs_line_high", "pp", "RS Line High"),
-                  ("is_high_delivery", "ema", "High Delivery")]
-        for _, r in df.head(st.session_state.card_limit).iterrows():
-            tags = "".join(f'<span class="badge badge-{css}">{text}</span>' for col, css, text in badges if r.get(col))
-            if r["Daily Vol"] >= 10:
-                tags += '<span class="badge badge-bo">⚠️ Volume outlier</span>'
-            clr = "#15803d" if r["1D (%)"] >= 0 else "#dc2626"
-            st.markdown(f"""
-            <div class="stock-card">
-              <b style="font-size:18px">{r['Symbol']}</b>
-              <span class="rs-box" style="float:right">RS {int(r['RS (100)'])} ({int(r['RS Δ']):+d})</span>
-              <div>{tags}</div>
-              <div style="margin-top:6px;font-size:13px">₹{r['Price (₹)']} (<span style="color:{clr}">{r['1D (%)']:+}%</span>)
-              • Vol <b>{r['Daily Vol']}x</b> • 52W <b>-{r['pct_below_52w']}%</b></div>
-            </div>""", unsafe_allow_html=True)
-            st.button(f"📊 Open {r['Symbol']} Chart", key=f"btn_{r['Symbol']}", use_container_width=True,
-                      on_click=open_stock, args=(r["Symbol"],))
-        if len(df) > st.session_state.card_limit:
-            if st.button("⬇️ Load more", use_container_width=True):
-                st.session_state.card_limit += 40
-                st.rerun()
-    else:
-        cols = [
-            "Symbol",
-            "Price (₹)",
-            "1D (%)",
-            "RS (100)",
-            "RS Δ",
-            "Daily Vol",
-            "Deliv %",
-            "Turnover (Cr)",
-            "1M (%)",
-            "From 50MA (%)",
-            "ATR (%)",
-            "MA (21/50/200)",
-        ]
-        event = st.dataframe(df[[c for c in cols if c in df]], use_container_width=True, hide_index=True,
-                             on_select="rerun", selection_mode="single-row", key="pro_table")
-        if event.selection.rows:
-            open_stock(df.iloc[event.selection.rows[0]]["Symbol"])
+# ===== 9. MAIN CONTENT BY TAB =====
+if st.session_state.active_tab == "Stocks":
+    # Table / Cards toggle buttons on one line
+    v1, v2 = st.columns(2, gap="small")
+    with v1:
+        if st.button("📊 Table", type="primary" if st.session_state.view_mode == "Table" else "secondary", use_container_width=True):
+            st.session_state.view_mode = "Table"
+            st.rerun()
+    with v2:
+        if st.button("🗂️ Cards", type="primary" if st.session_state.view_mode == "Cards" else "secondary", use_container_width=True):
+            st.session_state.view_mode = "Cards"
             st.rerun()
 
-    st.download_button("⬇️ Download CSV", df.to_csv(index=False).encode("utf-8"),
-                       "technofunda_pro_scan.csv", "text/csv", use_container_width=True)
+    if st.session_state.view_mode == "Table":
+        edited_df = st.data_editor(
+            df[["Select", "Symbol", "Price (₹)", "1D (%)", "RS (100)", "Signal"]],
+            hide_index=True,
+            use_container_width=True,
+            column_config={
+                "Select": st.column_config.CheckboxColumn("", default=False, width="small"),
+                "Symbol": st.column_config.TextColumn("Symbol", width="medium"),
+                "Price (₹)": st.column_config.NumberColumn("Price (₹)", format="₹%.2f"),
+                "1D (%)": st.column_config.NumberColumn("1D (%)", format="%.2f%%"),
+                "RS (100)": st.column_config.NumberColumn("RS (100)", format="%d"),
+                "Signal": st.column_config.TextColumn("Signal"),
+            },
+            disabled=["Symbol", "Price (₹)", "1D (%)", "RS (100)", "Signal"],
+            key="stock_table_editor"
+        )
 
+        # Selection Action Bar (Matches your Demo 1 Selection Active mockup)
+        selected_rows = edited_df[edited_df["Select"] == True]
+        if not selected_rows.empty:
+            sel_symbols = selected_rows["Symbol"].tolist()
+            st.markdown(f'<div class="ts-selection-bar">✅ {len(sel_symbols)} Selected: {", ".join(sel_symbols)}</div>', unsafe_allow_html=True)
+            a1, a2 = st.columns(2, gap="small")
+            with a1:
+                st.code(", ".join([f"NSE:{s}" for s in sel_symbols]), language="text")
+            with a2:
+                first_sym = sel_symbols[0]
+                st.link_button(
+                    f"↗ Open {first_sym} on TradingView",
+                    url=f"https://www.tradingview.com/chart/?symbol=NSE:{first_sym}",
+                    use_container_width=True
+                )
+    else:
+        for _, row in df.iterrows():
+            color = "#10b981" if row["1D (%)"] >= 0 else "#ef4444"
+            with st.container(border=True):
+                c1, c2, c3 = st.columns([2, 1.5, 1])
+                c1.markdown(f"**{row['Symbol']}** · `{row['Sector']}`")
+                c2.markdown(f"**₹{row['Price (₹)']:.2f}** (<span style='color:{color}'>{row['1D (%)']:+.2f}%</span>)", unsafe_allow_html=True)
+                c3.markdown(f"RS: **{row['RS (100)']}**")
 
-nse_master = get_nse_master()
-s1, s2 = st.columns([4.5, 1])
-s1.selectbox("Search Stock", nse_master["LABEL"].tolist(), index=None, key="search_box",
-             on_change=open_from_search, label_visibility="collapsed",
-             placeholder="🔎 Ticker ya company name likhein...")
-s2.button("Open Chart", type="primary", use_container_width=True, on_click=open_from_search)
+elif st.session_state.active_tab == "Sectors":
+    st.subheader("Sector Strength Summary")
+    sec_df = df.groupby("Sector", as_index=False).agg(
+        Stocks=("Symbol", "count"),
+        Avg_RS=("RS (100)", "mean"),
+        Avg_1D=("1D (%)", "mean")
+    ).sort_values("Avg_RS", ascending=False)
+    st.dataframe(sec_df, hide_index=True, use_container_width=True)
 
-t1, t2, t3 = st.columns([1.2, 1.2, 1.3])
-if t1.button("📈 Stocks", use_container_width=True,
-             type="primary" if st.session_state.mode == "Stocks" else "secondary"):
-    st.session_state.mode = "Stocks"
-    st.session_state.show_deals = False
-    st.rerun()
-if t2.button("🧭 Sectors", use_container_width=True,
-             type="primary" if st.session_state.mode == "Sectors" else "secondary"):
-    st.session_state.mode = "Sectors"
-    st.session_state.selected_stock = None
-    st.rerun()
-if st.session_state.mode == "Stocks" and not st.session_state.selected_stock and not st.session_state.show_deals:
-    if t3.button("✖️ Hide" if st.session_state.show_filters else "⚙️ Filters", use_container_width=True):
-        st.session_state.show_filters = not st.session_state.show_filters
-        st.rerun()
-
-if st.session_state.selected_stock:
-    render_stock_detail(st.session_state.selected_stock)
-elif st.session_state.show_deals:
-    render_deals()
-elif st.session_state.mode == "Sectors":
-    render_sectors()
-else:
-    render_scanner(load_latest_scan())
+elif st.session_state.active_tab == "Filters":
+    st.subheader("Technical Filters")
+    min_rs = st.slider("Minimum RS (100)", 0, 100, 80)
+    signals = st.multiselect("Signal Type", df["Signal"].unique().tolist(), default=df["Signal"].unique().tolist())
+    filtered = df[(df["RS (100)"] >= min_rs) & (df["Signal"].isin(signals))]
+    st.info(f"Matching stocks: {len(filtered)}")
+    st.dataframe(filtered[["Symbol", "Price (₹)", "1D (%)", "RS (100)", "Signal"]], hide_index=True, use_container_width=True)
