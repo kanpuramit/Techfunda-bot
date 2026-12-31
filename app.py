@@ -283,11 +283,11 @@ st.session_state.setdefault("mode", "Stocks")
 st.session_state.setdefault("view_mode", "Table")
 
 
-SAVED_FILTERS_FILE = "saved_filters.json"
+SAVED_FILTERS_FILE = "saved_filters_v2.json"
 
 STORE_JS = """
 export default function ({ data, setStateValue }) {
-  const KEY = "techno_scanner_filters";
+  const KEY = "techno_scanner_filters_v2";
   let stored = "{}";
   try {
     if (data && data.value !== null) localStorage.setItem(KEY, data.value);

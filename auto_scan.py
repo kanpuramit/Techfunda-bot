@@ -274,7 +274,7 @@ def main():
             try:
                 hist = data[ticker] if isinstance(data.columns, pd.MultiIndex) else data
                 hist = hist.dropna()
-                if len(hist) >= 20:
+                if len(hist) >= 5:
                     rows.append(analyse(ticker[:-3], hist, nifty))
                     day = hist.index[-1].date()
                     last_day = day if last_day is None else max(last_day, day)
