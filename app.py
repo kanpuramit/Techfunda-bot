@@ -399,6 +399,22 @@ def download_chart(symbol, interval):
     df["VOL_MA"] = df["Volume"].rolling(20).mean()
     df["RSI"] = compute_rsi(c)
     df["RSI_MA"] = df["RSI"].rolling(14).mean()
+
+    # Relative Strength (RS Line) vs Nifty 50 (^NSEI)
+    try:
+        bench = yf.Ticker("^NSEI").history(period=period, interval=interval)["Close"].dropna()
+        bench.index = bench.index.tz_localize(None)
+        s_close = c.copy()
+        s_close.index = s_close.index.tz_localize(None)
+        aligned = bench.reindex(s_close.index).ffill()
+        rs_raw = (s_close / aligned) * 100.0
+        # Re-index safely to original df index
+        rs_raw.index = df.index
+        df["RS_LINE"] = rs_raw
+        df["RS_MA"] = rs_raw.rolling(50).mean()
+    except Exception:
+        df["RS_LINE"] = np.nan
+        df["RS_MA"] = np.nan
     return df
 
 
@@ -419,28 +435,33 @@ def load_latest_scan():
 
 
 CHART_HTML = """
-<style>body{margin:0;background:#fff;font:12px sans-serif;color:#0f172a}
-button{padding:6px 14px;border:1px solid #cbd5e1;background:#fff;border-radius:6px}
-#bar{display:flex;gap:6px;margin-bottom:4px}#info{min-height:30px}
-#price,#rsi{touch-action:pan-y}</style>
+<style>body{margin:0;background:__BG__;font:12px sans-serif;color:__TEXT__}
+button{padding:6px 14px;border:1px solid __BTN_BORDER__;background:__BTN_BG__;color:__TEXT__;border-radius:6px}
+#bar{display:flex;gap:6px;margin-bottom:4px}#info{min-height:30px;color:__SUB__}
+#price,#rsi,#rs{touch-action:pan-y}</style>
 <div id="bar"><button id="in">＋</button><button id="out">－</button><button id="reset">Reset</button></div>
 <div id="info"></div><div id="price"></div>
-<div style="display:flex;gap:14px;align-items:center;font-size:12px;font-weight:600;padding:4px 2px 2px 2px;color:#334155;">
+<div style="display:flex;gap:14px;align-items:center;font-size:12px;font-weight:600;padding:4px 2px 2px 2px;color:__TEXT__;">
   <span><span style="display:inline-block;width:12px;height:3px;background:#2563eb;vertical-align:middle;margin-right:4px;border-radius:2px;"></span>RSI (14)</span>
   <span><span style="display:inline-block;width:12px;height:3px;background:#f59e0b;vertical-align:middle;margin-right:4px;border-radius:2px;"></span>Avg (14 MA)</span>
-  <span style="color:#64748b;font-weight:500;">— Levels: 60 / 40</span>
+  <span style="color:__SUB__;font-weight:500;">— Levels: 60 / 40</span>
 </div>
 <div id="rsi"></div>
+<div style="display:flex;gap:14px;align-items:center;font-size:12px;font-weight:600;padding:6px 2px 2px 2px;color:__TEXT__;">
+  <span><span style="display:inline-block;width:12px;height:3px;background:#7c3aed;vertical-align:middle;margin-right:4px;border-radius:2px;"></span>RS Line (vs Nifty 50)</span>
+  <span><span style="display:inline-block;width:12px;height:3px;background:#94a3b8;vertical-align:middle;margin-right:4px;border-radius:2px;"></span>RS 50 MA</span>
+</div>
+<div id="rs"></div>
 <script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
 <script>
 const D = __DATA__, N = D.candles.length;
 const make = (id, height) => LightweightCharts.createChart(document.getElementById(id), {
   height, autoSize: false, width: document.body.clientWidth,
-  layout: {background: {color: '#fff'}, textColor: '#334155'},
-  grid: {vertLines: {color: '#f1f5f9'}, horzLines: {color: '#f1f5f9'}},
+  layout: {background: {color: '__BG__'}, textColor: '__TEXT__'},
+  grid: {vertLines: {color: '__GRID__'}, horzLines: {color: '__GRID__'}},
   rightPriceScale: {minimumWidth: 70}, crosshair: {mode: 0},
   handleScroll: {vertTouchDrag: false}, handleScale: {pinch: true, mouseWheel: true}});
-const price = make('price', 420), rsi = make('rsi', 140);
+const price = make('price', 400), rsi = make('rsi', 130), rs = make('rs', 130);
 const candles = price.addCandlestickSeries({upColor: '#16a34a', downColor: '#dc2626', borderVisible: false,
   wickUpColor: '#16a34a', wickDownColor: '#dc2626'});
 candles.setData(D.candles);
@@ -463,10 +484,16 @@ D.rsi.forEach((l, idx) => {
     s.createPriceLine({price: 40, color: '#dc2626', lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: '40'});
   }
 });
+if (D.rs && D.rs.length) {
+  D.rs.forEach(l => rs.addLineSeries({color: l.color, lineWidth: l.width || 2, title: l.name, priceLineVisible: false}).setData(l.data));
+}
 let syncing = false;
-[[price, rsi], [rsi, price]].forEach(([a, b]) => a.timeScale().subscribeVisibleLogicalRangeChange(r => {
+const allCharts = [price, rsi, rs];
+allCharts.forEach(src => src.timeScale().subscribeVisibleLogicalRangeChange(r => {
   if (syncing || !r) return;
-  syncing = true; b.timeScale().setVisibleLogicalRange(r); syncing = false;
+  syncing = true;
+  allCharts.forEach(dst => { if (dst !== src) dst.timeScale().setVisibleLogicalRange(r); });
+  syncing = false;
 }));
 const reset = () => price.timeScale().setVisibleLogicalRange({from: N - D.bars, to: N + 2});
 const zoom = f => { const r = price.timeScale().getVisibleLogicalRange();
@@ -479,7 +506,7 @@ const show = i => { const c = D.candles[i];
     `${c.time}  O ${c.open}  H ${c.high}  L ${c.low}  C ${c.close}  Vol ${(D.volume[i].value/1e5).toFixed(2)} L`; };
 price.subscribeCrosshairMove(p => show(p.time ? D.candles.findIndex(c => c.time === p.time) : N - 1));
 show(N - 1); reset();
-window.onresize = () => [price, rsi].forEach(c => c.applyOptions({width: document.body.clientWidth}));
+window.onresize = () => [price, rsi, rs].forEach(c => c.applyOptions({width: document.body.clientWidth}));
 </script>
 """
 
@@ -506,12 +533,27 @@ def draw_chart(df, mas, bars):
         ],
         "rsi": [{"name": "RSI", "color": "#2563eb", "data": series("RSI")},
                 {"name": "Avg", "color": "#f59e0b", "data": series("RSI_MA")}],
+        "rs": [{"name": "RS", "color": "#7c3aed", "width": 2, "data": series("RS_LINE")},
+               {"name": "50MA", "color": "#94a3b8", "width": 1, "data": series("RS_MA")}],
     }
-    html = CHART_HTML.replace("__DATA__", json.dumps(data))
+    c_bg = "#0f172a" if DARK else "#ffffff"
+    c_text = "#f8fafc" if DARK else "#0f172a"
+    c_sub = "#94a3b8" if DARK else "#475569"
+    c_grid = "#1e293b" if DARK else "#f1f5f9"
+    c_btn_bg = "#1e293b" if DARK else "#ffffff"
+    c_btn_border = "#475569" if DARK else "#cbd5e1"
+    html = (CHART_HTML
+            .replace("__DATA__", json.dumps(data))
+            .replace("__BG__", c_bg)
+            .replace("__TEXT__", c_text)
+            .replace("__SUB__", c_sub)
+            .replace("__GRID__", c_grid)
+            .replace("__BTN_BG__", c_btn_bg)
+            .replace("__BTN_BORDER__", c_btn_border))
     if hasattr(st, "iframe"):
-        st.iframe(html, height=665)
+        st.iframe(html, height=810)
     else:
-        components.html(html, height=665)
+        components.html(html, height=810)
 
 
 def render_stock_detail(sym):
@@ -567,10 +609,10 @@ def render_stock_detail(sym):
 
     # Row 2: Merged EMA color dots + toggle checkboxes (no duplicate legend)
     mas = [
-        ("EMA20", "20", "#16a34a", "🟢"),   # Green
-        ("EMA50", "50", "#dc2626", "🔴"),   # Red
-        ("EMA100", "100", "#2563eb", "🔵"), # Blue
-        ("EMA200", "200", "#111827", "⚫"), # Black
+        ("EMA20", "20", "#22c55e" if DARK else "#16a34a", "🟢"),   # Green
+        ("EMA50", "50", "#ef4444" if DARK else "#dc2626", "🔴"),   # Red
+        ("EMA100", "100", "#3b82f6" if DARK else "#2563eb", "🔵"), # Blue
+        ("EMA200", "200", "#f8fafc" if DARK else "#111827", "⚪" if DARK else "⚫"), # White in Dark / Black in Light
     ]
     ema_cols = st.columns(4)
     shown = [
