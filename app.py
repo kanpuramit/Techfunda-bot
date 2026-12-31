@@ -150,12 +150,49 @@ if theme_col.button("☀️ Light" if DARK else "🌙 Dark", use_container_width
     st.rerun()
 st.caption("All-NSE Technical Breakout • Pro Candlestick Charts • Sector Strength • v4")
 
-SECTOR_INDICES = {
-    "Nifty Bank": "^NSEBANK", "Nifty IT": "^CNXIT", "Nifty Pharma": "^CNXPHARMA",
-    "Nifty Auto": "^CNXAUTO", "Nifty Metal": "^CNXMETAL", "Nifty Energy": "^CNXENERGY",
-    "Nifty FMCG": "^CNXFMCG", "Nifty Realty": "^CNXREALTY",
-    "Nifty PSU Bank": "^CNXPSUBANK", "Nifty Media": "^CNXMEDIA",
+BROAD_INDICES = {
+    "Nifty 50": "^NSEI",
+    "Nifty Next 50": "^NSMIDCP",
+    "Nifty 100": "^CNX100",
+    "Nifty 200": "^CNX200",
+    "Nifty 500": "^CRSLDX",
+    "Nifty Midcap 50": "^NSEMDCP50",
+    "Nifty Midcap 100": "^CNXMID",
+    "Nifty Smallcap 100": "^CNXSC",
+    "Nifty Microcap 250": "^NIFTYMICROCAP250",
+    "Nifty Total Market": "^NIFTYTOTALMKT",
+    "Sensex": "^BSESN",
+    "India VIX": "^INDIAVIX",
 }
+
+SECTOR_INDICES = {
+    "Nifty Bank": "^NSEBANK",
+    "Nifty IT": "^CNXIT",
+    "Nifty Pharma": "^CNXPHARMA",
+    "Nifty Auto": "^CNXAUTO",
+    "Nifty Metal": "^CNXMETAL",
+    "Nifty Energy": "^CNXENERGY",
+    "Nifty FMCG": "^CNXFMCG",
+    "Nifty Realty": "^CNXREALTY",
+    "Nifty PSU Bank": "^CNXPSUBANK",
+    "Nifty Private Bank": "^NIFTYPVTBANK",
+    "Nifty Media": "^CNXMEDIA",
+    "Nifty Fin Service": "^CNXFIN",
+    "Nifty Capital Markets": "^NIFTYCAPITALMKT",
+    "Nifty Infra": "^CNXINFRA",
+    "Nifty Commodities": "^CNXCMDT",
+    "Nifty Consumption": "^CNXCONSUM",
+    "Nifty Consumer Durables": "^NIFTYCONSDUR",
+    "Nifty Healthcare": "^NIFTYHEALTHCARE",
+    "Nifty PSE": "^CNXPSE",
+    "Nifty Service": "^CNXSERVICE",
+    "Nifty MNC": "^CNXMNC",
+    "Nifty Oil & Gas": "^CNXOILGAS",
+    "Nifty India Defence": "^NIFTYDEFENCE",
+    "Nifty India Digital": "^NIFTYDIGITAL",
+}
+
+ALL_INDICES = {**BROAD_INDICES, **SECTOR_INDICES}
 
 DEFAULTS = {
     "setup_tab": "All Passed", "near_52w_pct": 25.0, "min_daily_vol": 1.0, "min_turnover": 5.0,
@@ -273,9 +310,9 @@ def compute_rsi(series, period=14):
 
 
 @st.cache_data(ttl=1800)
-def fetch_sector_analysis():
+def fetch_index_table(indices_dict):
     rows = []
-    for name, ticker in SECTOR_INDICES.items():
+    for name, ticker in indices_dict.items():
         try:
             close = yf.Ticker(ticker).history(period="1y")["Close"].dropna()
             if len(close) < 70:
@@ -299,7 +336,8 @@ def fetch_sector_analysis():
 @st.cache_data(ttl=900)
 def download_chart(symbol, interval):
     period = {"1d": "2y", "1wk": "5y", "1mo": "max"}[interval]
-    df = yf.Ticker(f"{symbol}.NS").history(period=period, interval=interval).dropna()
+    ticker = symbol if (symbol.startswith("^") or symbol in ALL_INDICES.values()) else f"{symbol}.NS"
+    df = yf.Ticker(ticker).history(period=period, interval=interval).dropna()
     if df.empty:
         raise ValueError("no data")
     c = df["Close"]
@@ -420,18 +458,22 @@ def render_stock_detail(sym):
         st.error(f"**{sym}** ka data nahi mila. Thodi der baad try karein.")
         return
 
-    name = nse_master.loc[nse_master["SYMBOL"] == sym, "NAME OF COMPANY"]
+    inv_idx = {v: k for k, v in ALL_INDICES.items()}
+    is_index = sym in inv_idx
+    display_sym = inv_idx[sym] if is_index else sym
+    name = nse_master.loc[nse_master["SYMBOL"] == sym, "NAME OF COMPANY"] if not is_index else pd.Series([f"NSE/BSE Index • {display_sym}"])
     cmp = float(daily["Close"].iloc[-1])
     prev = float(daily["Close"].iloc[-2]) if len(daily) > 1 else cmp
     chg = (cmp / prev - 1) * 100
     from_high = (cmp / float(daily["High"].tail(252).max()) - 1) * 100
     w_rsi = weekly["RSI"].iloc[-1] if not weekly.empty else np.nan
     color = "#15803d" if chg >= 0 else "#dc2626"
+    price_prefix = "" if is_index else "₹"
     st.markdown(f"""
     <div class="sm-card">
-      <b style="font-size:24px">{sym}</b> &nbsp; <b style="font-size:20px">₹{cmp:,.2f}</b>
+      <b style="font-size:22px">{display_sym}</b> &nbsp; <b style="font-size:19px">{price_prefix}{cmp:,.2f}</b>
       <b style="color:{color}">{chg:+.2f}%</b>
-      <div style="font-size:13px;color:#6b7280">{name.iloc[0] if not name.empty else sym}</div>
+      <div style="font-size:13px;color:{subtext}">{name.iloc[0] if not name.empty else display_sym}</div>
       <div style="font-size:13px">D RSI <b>{daily['RSI'].iloc[-1]:.1f}</b> • W RSI <b>{w_rsi:.1f}</b> • 52W High <b>{from_high:.1f}%</b></div>
     </div>""", unsafe_allow_html=True)
 
@@ -551,26 +593,65 @@ def render_breadth():
 
 def render_sectors():
     render_breadth()
-    st.subheader("🧭 NSE Sector Strength Leaderboard")
-    if st.button("🔄 Refresh Sectors", type="primary"):
-        fetch_sector_analysis.clear()
+    st.subheader("🧭 Indices & Sector Strength")
+    if st.button("🔄 Refresh Indices & Sectors", type="primary"):
+        fetch_index_table.clear()
+
+    # 1. Broad Market Indices (ABOVE Sectors)
+    st.markdown("### 🏛️ Market Indices (Chart ke liye row select karein)")
+    with st.spinner("Market indices load ho rahe hain..."):
+        idx_df = fetch_index_table(BROAD_INDICES)
+    if not idx_df.empty:
+        idx_event = st.dataframe(
+            idx_df,
+            use_container_width=True,
+            hide_index=True,
+            on_select="rerun",
+            selection_mode="single-row",
+            key="indices_table",
+            column_config={"Sector": st.column_config.TextColumn("Index", pinned=True)},
+        )
+        if idx_event.selection.rows:
+            chosen = idx_df.iloc[idx_event.selection.rows[0]]["Sector"]
+            open_stock(BROAD_INDICES[chosen])
+            st.rerun()
+    else:
+        st.warning("Market indices data nahi mila.")
+
+    # 2. All Sectoral Indices
+    st.markdown("### 📊 All Sector Indices (Chart ke liye row select karein)")
     with st.spinner("Sector indices analyze ho rahe hain..."):
-        sec = fetch_sector_analysis()
+        sec = fetch_index_table(SECTOR_INDICES)
     if sec.empty:
-        fetch_sector_analysis.clear()
+        fetch_index_table.clear()
         st.warning("Sector data nahi mila. Refresh karein.")
         return
+
     c1, c2, c3 = st.columns(3)
     c1.metric("Top Sector", sec.iloc[0]["Sector"])
     c2.metric("Best 1M Return", f"{sec['1M (%)'].max()}%")
     c3.metric("Strongest 1D", f"{sec['1D (%)'].max()}%")
+
     fig = go.Figure(go.Bar(x=sec["Sector"], y=sec["1M (%)"], text=sec["1M (%)"], textposition="outside",
                            marker=dict(color=sec["1M (%)"], colorscale="RdBu")))
     fig.update_layout(title="Sector 1-Month Performance (%)",
                       template="plotly_dark" if DARK else "plotly_white", height=380,
                       paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)")
     st.plotly_chart(fig, use_container_width=True)
-    st.dataframe(sec, use_container_width=True, hide_index=True)
+
+    sec_event = st.dataframe(
+        sec,
+        use_container_width=True,
+        hide_index=True,
+        on_select="rerun",
+        selection_mode="single-row",
+        key="sectors_table",
+        column_config={"Sector": st.column_config.TextColumn("Sector", pinned=True)},
+    )
+    if sec_event.selection.rows:
+        chosen = sec.iloc[sec_event.selection.rows[0]]["Sector"]
+        open_stock(SECTOR_INDICES[chosen])
+        st.rerun()
 
 
 def render_filters():
