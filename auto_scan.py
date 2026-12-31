@@ -1,6 +1,7 @@
 import io
 import json
 import os
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone, timedelta
 
 import numpy as np
@@ -88,6 +89,21 @@ def get_deals():
             df = df.assign(Type=kind.title())
             deals += json.loads(df.drop(columns=["Remarks"], errors="ignore").to_json(orient="records"))
     return deals
+
+
+def get_market_caps(symbols):
+    """Yahoo se market cap (₹ Cr). Jo na mile wo blank rahega."""
+    def one(sym):
+        try:
+            cap = yf.Ticker(f"{sym}.NS").fast_info["marketCap"]
+            return sym, round(cap / 1e7, 2) if cap and cap > 0 else None
+        except Exception:
+            return sym, None
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        caps = dict(pool.map(one, symbols))
+    print(f"Market cap mila: {sum(v is not None for v in caps.values())}/{len(caps)}")
+    return caps
 
 
 def update_history(day, breadth, signals):
@@ -299,6 +315,7 @@ def main():
     df["is_high_delivery"] = df["Deliv %"] >= 50
     weekly_delivery = get_weekly_delivery(last_day, num_days=5)
     df["Weekly Deliv %"] = df["Symbol"].map(weekly_delivery)
+    df["Mcap (Cr)"] = df["Symbol"].map(get_market_caps(df["Symbol"].tolist()))
     base = df[(df["pct_below_52w"] <= 25) & (df["Daily Vol"] >= 1)
               & (df["RS (100)"] >= 60) & (df["Turnover (Cr)"] >= 5)]
     previous, history = update_history(last_day.isoformat(), breadth, base["Symbol"].tolist())

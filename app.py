@@ -246,6 +246,7 @@ ALL_INDICES = {**BROAD_INDICES, **SECTOR_INDICES}
 
 DEFAULTS = {
     "setup_tab": "All Passed", "near_52w_pct": 100.0, "min_daily_vol": 0.0, "min_turnover": 0.0,
+    "min_mcap": 0.0, "max_mcap": 0.0,
     "min_rs_rating": 1, "min_1d_chg": -10.0, "min_1m_ret": -20.0,
     "from_50ma_range": (-15.0, 50.0), "min_gap_pct": -10.0,
     "d_rsi_range": (0.0, 100.0), "w_rsi_range": (0.0, 100.0),
@@ -901,6 +902,9 @@ def render_filters():
         labels = {**{k: v[0] for k, v in FLAGS.items()}, **MA_FLAGS}
         for i, (key, label) in enumerate(labels.items()):
             cols[i % 2].checkbox(label, key=key)
+        mc1, mc2 = st.columns(2)
+        mc1.number_input("Min Market Cap (₹ Cr)", min_value=0.0, step=500.0, key="min_mcap")
+        mc2.number_input("Max Market Cap (₹ Cr, 0 = no limit)", min_value=0.0, step=500.0, key="max_mcap")
         # Sliders: 75% width on left, 25% empty margin on right for safe mobile scrolling
         for label, min_val, max_val, step, key in [
             ("Near 52-week high (Within %)", 1.0, 100.0, 0.5, "near_52w_pct"),
@@ -953,6 +957,15 @@ def apply_filters(df):
         df = df[(df["MA200"] > 0) & (df["MA50"] > 0) & (df["Price (₹)"] > df[["EMA21", "MA50", "MA200"]].max(axis=1))]
     if "Turnover (Cr)" in df:
         df = df[df["Turnover (Cr)"] >= s.min_turnover]
+    if s.min_mcap > 0 or s.max_mcap > 0:
+        if "Mcap (Cr)" in df:
+            mcap = pd.to_numeric(df["Mcap (Cr)"], errors="coerce")
+            keep = mcap >= s.min_mcap
+            if s.max_mcap > 0:
+                keep &= mcap <= s.max_mcap
+            df = df[keep]
+        else:
+            st.warning("Market cap ka data scan file me nahi hai. Scan dobara chalayein.")
     if "Gap (%)" in df and s.min_gap_pct > -10:
         df = df[df["Gap (%)"] >= s.min_gap_pct]
     for col, rng in (("d_rsi", s.d_rsi_range), ("w_rsi", s.w_rsi_range)):
@@ -1051,6 +1064,7 @@ def render_scanner(payload):
             "Deliv %",
             "Weekly Deliv %",
             "Turnover (Cr)",
+            "Mcap (Cr)",
             "1M (%)",
             "From 50MA (%)",
             "ATR (%)",
