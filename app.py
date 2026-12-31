@@ -528,25 +528,40 @@ def render_stock_detail(sym):
       <div style="font-size:13px">D RSI <b>{daily['RSI'].iloc[-1]:.1f}</b> • W RSI <b>{w_rsi:.1f}</b> • 52W High <b>{from_high:.1f}%</b></div>
     </div>""", unsafe_allow_html=True)
 
-    c1, c2 = st.columns([1.2, 2])
-    tf = c1.radio("Timeframe", ["Day", "Week", "Month"], horizontal=True, label_visibility="collapsed")
-    rng = c2.radio("Range", ["6M", "1Y", "2Y", "All"], index=0, horizontal=True, label_visibility="collapsed")
+    # Row 1: Compact pill-style Timeframe & Range in clean horizontal rows
+    st.session_state.setdefault("chart_tf", "Day")
+    st.session_state.setdefault("chart_rng", "6M")
+
+    tf_cols = st.columns(3)
+    for col, opt in zip(tf_cols, ["Day", "Week", "Month"]):
+        if col.button(opt, key=f"tf_{opt}", use_container_width=True,
+                      type="primary" if st.session_state.chart_tf == opt else "secondary"):
+            st.session_state.chart_tf = opt
+            st.rerun()
+
+    rng_cols = st.columns(4)
+    for col, opt in zip(rng_cols, ["6M", "1Y", "2Y", "All"]):
+        if col.button(opt, key=f"rng_{opt}", use_container_width=True,
+                      type="primary" if st.session_state.chart_rng == opt else "secondary"):
+            st.session_state.chart_rng = opt
+            st.rerun()
+
+    tf = st.session_state.chart_tf
+    rng = st.session_state.chart_rng
     unit = {"Day": "D", "Week": "W", "Month": "M"}[tf]
+
+    # Row 2: Merged EMA color dots + toggle checkboxes (no duplicate legend)
     mas = [
-        ("EMA20", "20", "#16a34a"),   # Green
-        ("EMA50", "50", "#dc2626"),   # Red
-        ("EMA100", "100", "#2563eb"), # Blue
-        ("EMA200", "200", "#111827"), # Black
+        ("EMA20", "20", "#16a34a", "🟢"),   # Green
+        ("EMA50", "50", "#dc2626", "🔴"),   # Red
+        ("EMA100", "100", "#2563eb", "🔵"), # Blue
+        ("EMA200", "200", "#111827", "⚫"), # Black
     ]
-    st.markdown("""
-    <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;font-size:13px;font-weight:600;margin:4px 0 6px 0;">
-      <span><span style="display:inline-block;width:14px;height:4px;background:#16a34a;vertical-align:middle;margin-right:4px;border-radius:2px;"></span>20 EMA (Green)</span>
-      <span><span style="display:inline-block;width:14px;height:4px;background:#dc2626;vertical-align:middle;margin-right:4px;border-radius:2px;"></span>50 EMA (Red)</span>
-      <span><span style="display:inline-block;width:14px;height:4px;background:#2563eb;vertical-align:middle;margin-right:4px;border-radius:2px;"></span>100 EMA (Blue)</span>
-      <span><span style="display:inline-block;width:14px;height:4px;background:#111827;border:1px solid #94a3b8;vertical-align:middle;margin-right:4px;border-radius:2px;"></span>200 EMA (Black)</span>
-    </div>
-    """, unsafe_allow_html=True)
-    shown = [col.checkbox(f"{label} EMA", value=True, key=f"chk_{col_name}") for col, (col_name, label, _) in zip(st.columns(4), mas)]
+    ema_cols = st.columns(4)
+    shown = [
+        col.checkbox(f"{dot} {label}", value=True, key=f"chk_{col_name}", help=f"{label} EMA")
+        for col, (col_name, label, _, dot) in zip(ema_cols, mas)
+    ]
 
     df = daily if tf == "Day" else weekly if tf == "Week" else fetch_chart(sym, "1mo")
     if df.empty:
