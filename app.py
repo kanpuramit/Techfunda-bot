@@ -276,6 +276,7 @@ for k, v in DEFAULTS.items():
 st.session_state.setdefault("selected_stock", None)
 st.session_state.setdefault("show_filters", False)
 st.session_state.setdefault("show_deals", False)
+st.session_state.setdefault("fund_stock", None)
 st.session_state.setdefault("card_limit", 40)
 st.session_state.setdefault("mode", "Stocks")
 st.session_state.setdefault("view_mode", "Table")
@@ -464,6 +465,38 @@ def fetch_fundamentals(symbol):
         }
     except Exception:
         return None
+
+
+@st.cache_data(ttl=86400)
+def fetch_financials(symbol):
+    """Safely fetch Income Statement, Balance Sheet, Cash Flow (annual)."""
+    try:
+        t = yf.Ticker(f"{symbol}.NS")
+        inc = t.financials
+        bal = t.balance_sheet
+        cf = t.cashflow
+        return {
+            "income": inc.head(12) if inc is not None and not inc.empty else pd.DataFrame(),
+            "balance": bal.head(12) if bal is not None and not bal.empty else pd.DataFrame(),
+            "cashflow": cf.head(12) if cf is not None and not cf.empty else pd.DataFrame(),
+        }
+    except Exception:
+        return {"income": pd.DataFrame(), "balance": pd.DataFrame(), "cashflow": pd.DataFrame()}
+
+
+@st.cache_data(ttl=86400)
+def fetch_holdings(symbol):
+    """Safely fetch Major & Institutional Shareholding."""
+    try:
+        t = yf.Ticker(f"{symbol}.NS")
+        maj = t.major_holders
+        inst = t.institutional_holders
+        return {
+            "major": maj if maj is not None and not maj.empty else pd.DataFrame(),
+            "institutional": inst if inst is not None and not inst.empty else pd.DataFrame(),
+        }
+    except Exception:
+        return {"major": pd.DataFrame(), "institutional": pd.DataFrame()}
 
 
 @st.cache_data(ttl=300)
@@ -684,38 +717,85 @@ def render_stock_detail(sym):
         else:
             st.warning("Stop Loss, Entry se neeche rakhein.")
 
-    # On-demand Fundamental Snapshot Button (prevents slowing down chart load or crashing)
+    # Redirect to dedicated Fundamentals page (Overview, Financials, Shareholding)
     if not is_index:
-        st.session_state.setdefault("show_fund_for", None)
-        btn_label = "✖️ Hide Fundamentals" if st.session_state.show_fund_for == sym else "📊 Load Fundamentals"
-        if st.button(btn_label, key=f"fund_btn_{sym}", use_container_width=True):
-            st.session_state.show_fund_for = None if st.session_state.show_fund_for == sym else sym
+        if st.button("📊 Open Fundamentals, Financials & Holdings →", key=f"fund_btn_{sym}", use_container_width=True, type="primary"):
+            st.session_state.fund_stock = sym
             st.rerun()
 
-        if st.session_state.show_fund_for == sym:
-            with st.spinner(f"{sym} ka fundamental data load ho raha hai..."):
-                fdata = fetch_fundamentals(sym)
-            if not fdata:
-                st.warning("Is stock ka fundamental data abhi Yahoo Finance par available nahi hai.")
-            else:
-                st.markdown(f"""
-                <div class="sm-card" style="margin-top:6px;">
-                  <div style="font-size:13px;color:{subtext};margin-bottom:6px;">
-                    <b>Sector:</b> {fdata['Sector']} &nbsp;•&nbsp; <b>Industry:</b> {fdata['Industry']}
-                  </div>
-                  <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;">
-                    <div><div style="font-size:11px;color:{subtext};">Market Cap</div><div style="font-size:14px;font-weight:700;">{fdata['Market Cap']}</div></div>
-                    <div><div style="font-size:11px;color:{subtext};">P/E (TTM)</div><div style="font-size:14px;font-weight:700;">{fdata['P/E (TTM)']}</div></div>
-                    <div><div style="font-size:11px;color:{subtext};">P/B Ratio</div><div style="font-size:14px;font-weight:700;">{fdata['P/B Ratio']}</div></div>
-                    <div><div style="font-size:11px;color:{subtext};">ROE</div><div style="font-size:14px;font-weight:700;">{fdata['ROE']}</div></div>
-                    <div><div style="font-size:11px;color:{subtext};">Debt/Equity</div><div style="font-size:14px;font-weight:700;">{fdata['Debt/Equity']}</div></div>
-                    <div><div style="font-size:11px;color:{subtext};">OPM</div><div style="font-size:14px;font-weight:700;">{fdata['OPM (Margin)']}</div></div>
-                    <div><div style="font-size:11px;color:{subtext};">Rev Growth</div><div style="font-size:14px;font-weight:700;">{fdata['Rev Growth (YoY)']}</div></div>
-                    <div><div style="font-size:11px;color:{subtext};">Profit Growth</div><div style="font-size:14px;font-weight:700;">{fdata['Profit Growth (YoY)']}</div></div>
-                    <div><div style="font-size:11px;color:{subtext};">Div Yield</div><div style="font-size:14px;font-weight:700;">{fdata['Div Yield']}</div></div>
-                  </div>
-                </div>
-                """, unsafe_allow_html=True)
+
+def render_fundamentals_page(sym):
+    b1, b2 = st.columns(2)
+    if b1.button("⬅️ Back to Chart", use_container_width=True):
+        st.session_state.fund_stock = None
+        st.rerun()
+    if b2.button("🏠 Back to Scanner", use_container_width=True):
+        st.session_state.fund_stock = None
+        st.session_state.selected_stock = None
+        st.rerun()
+
+    st.subheader(f"📊 {sym} — Fundamentals")
+    tab1, tab2, tab3 = st.tabs(["Overview", "Financials", "Shareholding"])
+
+    with tab1:
+        with st.spinner(f"{sym} ka overview load ho raha hai..."):
+            fdata = fetch_fundamentals(sym)
+        if not fdata:
+            st.warning("Is stock ka fundamental data abhi Yahoo Finance par available nahi hai.")
+        else:
+            st.markdown(f"""
+            <div class="sm-card" style="margin-top:6px;">
+              <div style="font-size:13px;color:{subtext};margin-bottom:8px;">
+                <b>Sector:</b> {fdata['Sector']} &nbsp;•&nbsp; <b>Industry:</b> {fdata['Industry']}
+              </div>
+              <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;">
+                <div><div style="font-size:11px;color:{subtext};">Market Cap</div><div style="font-size:15px;font-weight:700;">{fdata['Market Cap']}</div></div>
+                <div><div style="font-size:11px;color:{subtext};">P/E (TTM)</div><div style="font-size:15px;font-weight:700;">{fdata['P/E (TTM)']}</div></div>
+                <div><div style="font-size:11px;color:{subtext};">P/B Ratio</div><div style="font-size:15px;font-weight:700;">{fdata['P/B Ratio']}</div></div>
+                <div><div style="font-size:11px;color:{subtext};">ROE</div><div style="font-size:15px;font-weight:700;">{fdata['ROE']}</div></div>
+                <div><div style="font-size:11px;color:{subtext};">Debt/Equity</div><div style="font-size:15px;font-weight:700;">{fdata['Debt/Equity']}</div></div>
+                <div><div style="font-size:11px;color:{subtext};">OPM</div><div style="font-size:15px;font-weight:700;">{fdata['OPM (Margin)']}</div></div>
+                <div><div style="font-size:11px;color:{subtext};">Rev Growth</div><div style="font-size:15px;font-weight:700;">{fdata['Rev Growth (YoY)']}</div></div>
+                <div><div style="font-size:11px;color:{subtext};">Profit Growth</div><div style="font-size:15px;font-weight:700;">{fdata['Profit Growth (YoY)']}</div></div>
+                <div><div style="font-size:11px;color:{subtext};">Div Yield</div><div style="font-size:15px;font-weight:700;">{fdata['Div Yield']}</div></div>
+              </div>
+            </div>
+            """, unsafe_allow_html=True)
+
+    with tab2:
+        st.caption("App hang na ho isliye Financials sirf button click par load honge (24h cached).")
+        if st.button("📥 Load Financials (P&L, Balance Sheet, Cash Flow)", key=f"load_fin_{sym}", use_container_width=True):
+            st.session_state[f"fin_loaded_{sym}"] = True
+        if st.session_state.get(f"fin_loaded_{sym}"):
+            with st.spinner("Financial statements load ho rahe hain..."):
+                fin = fetch_financials(sym)
+            if not fin["income"].empty:
+                st.markdown("**Income Statement (₹)**")
+                st.dataframe(fin["income"], use_container_width=True)
+            if not fin["balance"].empty:
+                st.markdown("**Balance Sheet (₹)**")
+                st.dataframe(fin["balance"], use_container_width=True)
+            if not fin["cashflow"].empty:
+                st.markdown("**Cash Flow (₹)**")
+                st.dataframe(fin["cashflow"], use_container_width=True)
+            if fin["income"].empty and fin["balance"].empty and fin["cashflow"].empty:
+                st.info("Is stock ke financial statements Yahoo Finance par uplabdh nahi hain.")
+
+    with tab3:
+        st.caption("Shareholding sirf button click par load hogi (24h cached).")
+        if st.button("📥 Load Shareholding Pattern", key=f"load_hold_{sym}", use_container_width=True):
+            st.session_state[f"hold_loaded_{sym}"] = True
+        if st.session_state.get(f"hold_loaded_{sym}"):
+            with st.spinner("Shareholding data load ho raha hai..."):
+                hold = fetch_holdings(sym)
+            if not hold["major"].empty:
+                st.markdown("**Major Holders**")
+                st.dataframe(hold["major"], use_container_width=True, hide_index=True)
+            if not hold["institutional"].empty:
+                st.markdown("**Top Institutional Holders**")
+                st.dataframe(hold["institutional"], use_container_width=True, hide_index=True)
+            if hold["major"].empty and hold["institutional"].empty:
+                st.info("Is stock ka shareholding data Yahoo Finance par uplabdh nahi hai.")
 
 
 def render_deals():
@@ -1025,8 +1105,13 @@ def render_scanner(payload):
                 st.session_state.card_limit += 40
                 st.rerun()
     else:
+        # Add Industry column right after Symbol (uses scan JSON if present, else N/A safely)
+        if "Industry" not in df.columns:
+            df["Industry"] = df["Sector"] if "Sector" in df.columns else "—"
+
         cols = [
             "Symbol",
+            "Industry",
             "Price (₹)",
             "1D (%)",
             "RS (100)",
@@ -1071,18 +1156,22 @@ if t1.button("📈 Stocks", use_container_width=True,
              type="primary" if st.session_state.mode == "Stocks" else "secondary"):
     st.session_state.mode = "Stocks"
     st.session_state.show_deals = False
+    st.session_state.fund_stock = None
     st.rerun()
 if t2.button("🧭 Sectors", use_container_width=True,
              type="primary" if st.session_state.mode == "Sectors" else "secondary"):
     st.session_state.mode = "Sectors"
     st.session_state.selected_stock = None
+    st.session_state.fund_stock = None
     st.rerun()
 if st.session_state.mode == "Stocks" and not st.session_state.selected_stock and not st.session_state.show_deals:
     if t3.button("✖️ Hide" if st.session_state.show_filters else "⚙️ Filters", use_container_width=True):
         st.session_state.show_filters = not st.session_state.show_filters
         st.rerun()
 
-if st.session_state.selected_stock:
+if st.session_state.fund_stock:
+    render_fundamentals_page(st.session_state.fund_stock)
+elif st.session_state.selected_stock:
     render_stock_detail(st.session_state.selected_stock)
 elif st.session_state.show_deals:
     render_deals()
