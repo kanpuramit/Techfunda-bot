@@ -1,6 +1,7 @@
 import io
 import json
 import os
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
 import numpy as np
@@ -194,55 +195,76 @@ if theme_col.button("☀️ Light" if DARK else "🌙 Dark", use_container_width
     st.rerun()
 st.caption("All-NSE Technical Breakout • Pro Candlestick Charts • Sector Strength • v4")
 
-# Har index ke liye Yahoo ticker + ETF fallback (taaki koi missing na ho)
-BROAD_INDICES = {
-    "Nifty 50": "^NSEI",
-    "Nifty Next 50": "^NSMIDCP",
-    "Nifty 100": "^CNX100",
-    "Nifty 200": "^CNX200",
-    "Nifty 500": "^CRSLDX",
-    "Nifty Midcap 50": "^NSEMDCP50",
-    "Nifty Midcap 100": "^CNXMID",
-    "Nifty Smallcap 100": "^CNXSC",
-    "Nifty Microcap 250": "MOMICRO.NS",
-    "Sensex": "^BSESN",
-    "India VIX": "^INDIAVIX",
-}
-
-SECTOR_INDICES = {
-    "Nifty Bank": "^NSEBANK",
-    "Nifty IT": "^CNXIT",
-    "Nifty Pharma": "^CNXPHARMA",
-    "Nifty Auto": "^CNXAUTO",
-    "Nifty Metal": "^CNXMETAL",
-    "Nifty Energy": "^CNXENERGY",
-    "Nifty FMCG": "^CNXFMCG",
-    "Nifty Realty": "^CNXREALTY",
-    "Nifty PSU Bank": "^CNXPSUBANK",
-    "Nifty Private Bank": "PVTBANKADD.NS",
-    "Nifty Media": "^CNXMEDIA",
-    "Nifty Fin Service": "^CNXFIN",
-    "Nifty Capital Markets": "CAPMKTETF.NS",
-    "Nifty Infra": "^CNXINFRA",
-    "Nifty Commodities": "^CNXCMDT",
-    "Nifty Consumption": "^CNXCONSUM",
-    "Nifty Consumer Durables": "CONSUMBEES.NS",
-    "Nifty Healthcare": "HEALTHY.NS",
-    "Nifty PSE": "^CNXPSE",
-    "Nifty Service": "^CNXSERVICE",
-    "Nifty MNC": "^CNXMNC",
-    "Nifty Oil & Gas": "OILIETF.NS",
-    "Nifty India Defence": "MODEFENCE.NS",
-    "Nifty India Digital": "DIGITALETF.NS",
-    "Nifty CPSE": "CPSEETF.NS",
-    "Nifty Manufacturing": "MAKEINDIA.NS",
-    "Nifty EV & Mobility": "EVINDIA.NS",
-    "Nifty India Tourism": "TOURISM.NS",
-    "Nifty Housing": "HOUSING.NS",
-    "Nifty Chemicals": "CHEM.NS",
-}
-
+# Indices NSE ki daily file se (Sensex Yahoo se)
+BROAD_NAMES = [
+    "Nifty 50", "Nifty Next 50", "Nifty 100", "Nifty 200", "Nifty 500", "Nifty Total Market",
+    "Nifty LargeMidcap 250", "Nifty Midcap 50", "Nifty Midcap 100", "Nifty Midcap 150", "Nifty Midcap Select",
+    "Nifty MidSmallcap 400", "Nifty Smallcap 50", "Nifty Smallcap 100", "Nifty Smallcap 250",
+    "Nifty Microcap 250", "India VIX",
+]
+SECTOR_NAMES = [
+    "Nifty Bank", "Nifty Private Bank", "Nifty PSU Bank", "Nifty Financial Services", "Nifty Capital Markets",
+    "Nifty IT", "Nifty Pharma", "Nifty Healthcare Index", "Nifty Auto", "Nifty EV & New Age Automotive",
+    "Nifty Metal", "Nifty Energy", "Nifty Oil & Gas", "Nifty FMCG", "Nifty Consumer Durables",
+    "Nifty India Consumption", "Nifty Realty", "Nifty Housing", "Nifty Media", "Nifty Infrastructure",
+    "Nifty Commodities", "Nifty Chemicals", "Nifty PSE", "Nifty CPSE", "Nifty MNC", "Nifty Services Sector",
+    "Nifty India Defence", "Nifty India Digital", "Nifty India Manufacturing", "Nifty India Tourism",
+]
+BROAD_INDICES = {**{n: f"NSE:{n}" for n in BROAD_NAMES}, "Sensex": "^BSESN"}
+SECTOR_INDICES = {n: f"NSE:{n}" for n in SECTOR_NAMES}
 ALL_INDICES = {**BROAD_INDICES, **SECTOR_INDICES}
+
+
+def download_index_day(day):
+    url = f"https://nsearchives.nseindia.com/content/indices/ind_close_all_{day:%d%m%Y}.csv"
+    try:
+        r = requests.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=15)
+        r.raise_for_status()
+        df = pd.read_csv(io.StringIO(r.text))
+        df.columns = df.columns.str.strip()
+        out = pd.DataFrame({"Name": df["Index Name"].astype(str).str.strip()})
+        for col, src in (("Open", "Open Index Value"), ("High", "High Index Value"),
+                         ("Low", "Low Index Value"), ("Close", "Closing Index Value"), ("Volume", "Volume")):
+            out[col] = pd.to_numeric(df[src], errors="coerce")
+        out["Date"] = pd.Timestamp(day)
+        return out
+    except Exception:
+        return None
+
+
+@st.cache_data(ttl=21600, show_spinner="NSE index data load ho raha hai (pehli baar thoda time lagega)...")
+def load_nse_index_history():
+    today = datetime.now(timezone(timedelta(hours=5, minutes=30))).date()
+    days = [today - timedelta(days=i) for i in range(400)]
+    days = [d for d in days if d.weekday() < 5]
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        frames = [f for f in pool.map(download_index_day, days) if f is not None]
+    if not frames:
+        raise ValueError("NSE index data nahi mila")  # khali result cache nahi hoga
+    return pd.concat(frames, ignore_index=True)
+
+
+def nse_index_ohlc(name):
+    try:
+        data = load_nse_index_history()
+    except Exception:
+        return pd.DataFrame()
+    df = data[data["Name"].str.upper() == name.upper()].dropna(subset=["Close"])
+    df = df.set_index("Date").sort_index()[["Open", "High", "Low", "Close", "Volume"]]
+    for col in ("Open", "High", "Low"):
+        df[col] = df[col].fillna(df["Close"])
+    df["Volume"] = df["Volume"].fillna(0)
+    return df
+
+
+def other_indices():
+    try:
+        names = load_nse_index_history()["Name"].unique()
+    except Exception:
+        return {}
+    used = {n.upper() for n in BROAD_NAMES + SECTOR_NAMES}
+    return {n: f"NSE:{n}" for n in sorted(names) if n.upper() not in used}
+
 
 DEFAULTS = {
     "setup_tab": "All Passed", "near_52w_pct": 100.0, "min_daily_vol": 0.0, "min_turnover": 0.0,
@@ -369,7 +391,8 @@ def fetch_index_table(indices_dict):
     rows = []
     for name, ticker in indices_dict.items():
         try:
-            close = yf.Ticker(ticker).history(period="1y")["Close"].dropna()
+            close = (nse_index_ohlc(ticker[4:]) if ticker.startswith("NSE:")
+                     else yf.Ticker(ticker).history(period="1y"))["Close"].dropna()
             if len(close) < 10:
                 continue
             cmp = float(close.iloc[-1])
@@ -391,8 +414,14 @@ def fetch_index_table(indices_dict):
 @st.cache_data(ttl=900)
 def download_chart(symbol, interval):
     period = {"1d": "2y", "1wk": "5y", "1mo": "max"}[interval]
-    ticker = symbol if (symbol.startswith("^") or symbol.endswith(".NS") or symbol in ALL_INDICES.values()) else f"{symbol}.NS"
-    df = yf.Ticker(ticker).history(period=period, interval=interval).dropna()
+    if symbol.startswith("NSE:"):
+        df = nse_index_ohlc(symbol[4:])
+        if interval != "1d" and not df.empty:
+            df = df.resample("W-FRI" if interval == "1wk" else "MS").agg(
+                {"Open": "first", "High": "max", "Low": "min", "Close": "last", "Volume": "sum"}).dropna()
+    else:
+        ticker = symbol if (symbol.startswith("^") or symbol.endswith(".NS")) else f"{symbol}.NS"
+        df = yf.Ticker(ticker).history(period=period, interval=interval).dropna()
     if df.empty:
         raise ValueError("no data")
     c = df["Close"]
@@ -406,10 +435,12 @@ def download_chart(symbol, interval):
 
     # Relative Strength (RS Line) vs Nifty 50 (^NSEI)
     try:
-        bench = yf.Ticker("^NSEI").history(period=period, interval=interval)["Close"].dropna()
-        bench.index = bench.index.tz_localize(None)
+        bench = yf.Ticker("^NSEI").history(period=period, interval="1d")["Close"].dropna()
+        bench.index = bench.index.tz_localize(None).normalize()
         s_close = c.copy()
-        s_close.index = s_close.index.tz_localize(None)
+        if s_close.index.tz is not None:
+            s_close.index = s_close.index.tz_localize(None)
+        s_close.index = s_close.index.normalize()
         aligned = bench.reindex(s_close.index).ffill()
         rs_raw = (s_close / aligned) * 100.0
         # Re-index safely to original df index
@@ -610,8 +641,8 @@ def render_stock_detail(sym):
         return
 
     inv_idx = {v: k for k, v in ALL_INDICES.items()}
-    is_index = sym in inv_idx
-    display_sym = inv_idx[sym] if is_index else sym
+    is_index = sym in inv_idx or sym.startswith("NSE:")
+    display_sym = inv_idx.get(sym, sym.replace("NSE:", "")) if is_index else sym
     name = nse_master.loc[nse_master["SYMBOL"] == sym, "NAME OF COMPANY"] if not is_index else pd.Series([f"NSE/BSE Index • {display_sym}"])
     cmp = float(daily["Close"].iloc[-1])
     prev = float(daily["Close"].iloc[-2]) if len(daily) > 1 else cmp
@@ -811,6 +842,7 @@ def render_sectors():
     st.subheader("🧭 Indices & Sector Strength")
     if st.button("🔄 Refresh Indices & Sectors", type="primary"):
         fetch_index_table.clear()
+        load_nse_index_history.clear()
 
     # 1. Broad Market Indices (ABOVE Sectors)
     st.markdown("### 🏛️ Market Indices (Chart ke liye row select karein)")
@@ -832,6 +864,16 @@ def render_sectors():
             st.rerun()
     else:
         st.warning("Market indices data nahi mila.")
+
+    with st.expander("📚 Baaki saare NSE indices"):
+        rest = other_indices()
+        if st.checkbox("Dikhayein", key="show_other_idx") and rest:
+            rest_df = fetch_index_table(rest)
+            event = st.dataframe(rest_df, use_container_width=True, hide_index=True,
+                                 on_select="rerun", selection_mode="single-row", key="other_table")
+            if event.selection.rows:
+                open_stock(rest[rest_df.iloc[event.selection.rows[0]]["Sector"]])
+                st.rerun()
 
     # 2. All Sectoral Indices
     st.markdown("### 📊 All Sector Indices (Chart ke liye row select karein)")
