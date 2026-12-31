@@ -13,11 +13,21 @@ TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID", "").strip()
 
 
 def get_all_nse_symbols():
-    url = "https://nsearchives.nseindia.com/content/equities/EQUITY_L.csv"
-    r = requests.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=20)
-    r.raise_for_status()
-    df = pd.read_csv(io.StringIO(r.text))
-    return [s.strip() for s in df["SYMBOL"].dropna()]
+    symbols = []
+    urls = [
+        "https://nsearchives.nseindia.com/content/equities/EQUITY_L.csv",      # Mainboard (~2,250+ stocks)
+        "https://nsearchives.nseindia.com/content/equities/SME_EQUITY_L.csv",  # NSE Emerge / SME stocks
+    ]
+    for url in urls:
+        try:
+            r = requests.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=20)
+            r.raise_for_status()
+            df = pd.read_csv(io.StringIO(r.text))
+            symbols.extend(s.strip() for s in df["SYMBOL"].dropna().astype(str))
+        except Exception as e:
+            print(f"Symbol list fetch failed ({url}): {e}")
+    # Preserve order and remove duplicates
+    return list(dict.fromkeys(symbols))
 
 
 def rsi(s, n=14):

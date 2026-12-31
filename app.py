@@ -371,13 +371,23 @@ def open_from_search():
 
 @st.cache_data(ttl=86400)
 def download_nse_master():
-    url = "https://nsearchives.nseindia.com/content/equities/EQUITY_L.csv"
-    r = requests.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=20)
-    r.raise_for_status()
-    df = pd.read_csv(io.StringIO(r.text))
-    df["SYMBOL"] = df["SYMBOL"].astype(str).str.strip()
-    df["LABEL"] = df["SYMBOL"] + " — " + df["NAME OF COMPANY"].astype(str).str.strip()
-    return df[["SYMBOL", "NAME OF COMPANY", "LABEL"]]
+    dfs = []
+    for url in (
+        "https://nsearchives.nseindia.com/content/equities/EQUITY_L.csv",
+        "https://nsearchives.nseindia.com/content/equities/SME_EQUITY_L.csv",
+    ):
+        try:
+            r = requests.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=20)
+            r.raise_for_status()
+            d = pd.read_csv(io.StringIO(r.text))
+            d["SYMBOL"] = d["SYMBOL"].astype(str).str.strip()
+            d["LABEL"] = d["SYMBOL"] + " — " + d["NAME OF COMPANY"].astype(str).str.strip()
+            dfs.append(d[["SYMBOL", "NAME OF COMPANY", "LABEL"]])
+        except Exception:
+            continue
+    if not dfs:
+        return pd.DataFrame(columns=["SYMBOL", "NAME OF COMPANY", "LABEL"])
+    return pd.concat(dfs, ignore_index=True).drop_duplicates(subset=["SYMBOL"])
 
 
 def get_nse_master():
@@ -969,7 +979,7 @@ def apply_filters(df):
     if s.setup_tab == "Just Broke Out":
         df = df[df["is_fresh_bo"]]
     elif s.setup_tab == "Basing (Near High)":
-        df = df[~df["is_fresh_bo"]]
+        df = df[(~df["is_fresh_bo"]) & (df["pct_below_52w"] <= 15.0)]
     for key, (label, col) in FLAGS.items():
         if s[key]:
             if col in df:
