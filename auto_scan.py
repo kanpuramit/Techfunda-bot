@@ -1,7 +1,6 @@
 import io
 import json
 import os
-from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone, timedelta
 
 import pandas as pd
@@ -280,34 +279,6 @@ def main():
     save = df[df["pct_below_52w"] <= 35].drop(columns=["Raw_RS", "Raw_RS_Old", "RS_Old", *flags])
     save = save.sort_values(["RS (100)", "Daily Vol"], ascending=False).reset_index(drop=True)
 
-    # Persistent industry_cache.json for ALL NSE stocks (fetch once, reuse forever)
-    cache_file = "industry_cache.json"
-    try:
-        with open(cache_file, encoding="utf-8") as f:
-            ind_cache = json.load(f)
-    except (FileNotFoundError, ValueError):
-        ind_cache = {}
-
-    missing = [s for s in df["Symbol"].tolist() if s not in ind_cache]
-    if missing:
-        print(f"Fetching industry for {len(missing)} new NSE stocks (cached: {len(ind_cache)})...")
-
-        def fetch_ind(sym):
-            try:
-                info = yf.Ticker(f"{sym}.NS").info or {}
-                val = info.get("industry") or info.get("sector") or "—"
-                return sym, val
-            except Exception:
-                return sym, "—"
-
-        with ThreadPoolExecutor(max_workers=10) as ex:
-            for sym, val in ex.map(fetch_ind, missing):
-                ind_cache[sym] = val
-
-        with open(cache_file, "w", encoding="utf-8") as f:
-            json.dump(ind_cache, f)
-
-    save["Industry"] = save["Symbol"].map(ind_cache).fillna("—")
 
     scan_time = datetime.now(IST).strftime("%d %b %Y, %I:%M %p IST")
     payload = {"updated_at": scan_time, "total_scanned": len(df), "breadth": breadth,
