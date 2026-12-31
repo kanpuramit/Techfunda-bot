@@ -425,6 +425,47 @@ def fetch_chart(symbol, interval):
         return pd.DataFrame()
 
 
+@st.cache_data(ttl=86400)
+def fetch_fundamentals(symbol):
+    """Safely fetch fundamental metrics on-demand for a single stock (24h cached)."""
+    try:
+        info = yf.Ticker(f"{symbol}.NS").info or {}
+        if not info or info.get("regularMarketPrice") is None and info.get("marketCap") is None:
+            return None
+
+        def fmt_cr(val):
+            if val is None or (isinstance(val, float) and np.isnan(val)):
+                return "N/A"
+            return f"₹{val / 1e7:,.0f} Cr"
+
+        def fmt_pct(val):
+            if val is None or (isinstance(val, float) and np.isnan(val)):
+                return "N/A"
+            return f"{val * 100:.1f}%"
+
+        def fmt_num(val, suffix=""):
+            if val is None or (isinstance(val, float) and np.isnan(val)):
+                return "N/A"
+            return f"{val:.2f}{suffix}"
+
+        return {
+            "Sector": info.get("sector") or "N/A",
+            "Industry": info.get("industry") or "N/A",
+            "Market Cap": fmt_cr(info.get("marketCap")),
+            "P/E (TTM)": fmt_num(info.get("trailingPE")),
+            "Forward P/E": fmt_num(info.get("forwardPE")),
+            "P/B Ratio": fmt_num(info.get("priceToBook")),
+            "ROE": fmt_pct(info.get("returnOnEquity")),
+            "Debt/Equity": fmt_num(info.get("debtToEquity")),
+            "Rev Growth (YoY)": fmt_pct(info.get("revenueGrowth")),
+            "Profit Growth (YoY)": fmt_pct(info.get("earningsGrowth")),
+            "OPM (Margin)": fmt_pct(info.get("operatingMargins")),
+            "Div Yield": fmt_pct(info.get("dividendYield")),
+        }
+    except Exception:
+        return None
+
+
 @st.cache_data(ttl=300)
 def load_latest_scan():
     try:
@@ -642,6 +683,39 @@ def render_stock_detail(sym):
             st.success(f"Qty: **{qty}** • Position: **₹{qty * entry:,.0f}** • Max Risk: **₹{qty * risk_per_share:,.0f}**")
         else:
             st.warning("Stop Loss, Entry se neeche rakhein.")
+
+    # On-demand Fundamental Snapshot Button (prevents slowing down chart load or crashing)
+    if not is_index:
+        st.session_state.setdefault("show_fund_for", None)
+        btn_label = "✖️ Hide Fundamentals" if st.session_state.show_fund_for == sym else "📊 Load Fundamentals"
+        if st.button(btn_label, key=f"fund_btn_{sym}", use_container_width=True):
+            st.session_state.show_fund_for = None if st.session_state.show_fund_for == sym else sym
+            st.rerun()
+
+        if st.session_state.show_fund_for == sym:
+            with st.spinner(f"{sym} ka fundamental data load ho raha hai..."):
+                fdata = fetch_fundamentals(sym)
+            if not fdata:
+                st.warning("Is stock ka fundamental data abhi Yahoo Finance par available nahi hai.")
+            else:
+                st.markdown(f"""
+                <div class="sm-card" style="margin-top:6px;">
+                  <div style="font-size:13px;color:{subtext};margin-bottom:6px;">
+                    <b>Sector:</b> {fdata['Sector']} &nbsp;•&nbsp; <b>Industry:</b> {fdata['Industry']}
+                  </div>
+                  <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;">
+                    <div><div style="font-size:11px;color:{subtext};">Market Cap</div><div style="font-size:14px;font-weight:700;">{fdata['Market Cap']}</div></div>
+                    <div><div style="font-size:11px;color:{subtext};">P/E (TTM)</div><div style="font-size:14px;font-weight:700;">{fdata['P/E (TTM)']}</div></div>
+                    <div><div style="font-size:11px;color:{subtext};">P/B Ratio</div><div style="font-size:14px;font-weight:700;">{fdata['P/B Ratio']}</div></div>
+                    <div><div style="font-size:11px;color:{subtext};">ROE</div><div style="font-size:14px;font-weight:700;">{fdata['ROE']}</div></div>
+                    <div><div style="font-size:11px;color:{subtext};">Debt/Equity</div><div style="font-size:14px;font-weight:700;">{fdata['Debt/Equity']}</div></div>
+                    <div><div style="font-size:11px;color:{subtext};">OPM</div><div style="font-size:14px;font-weight:700;">{fdata['OPM (Margin)']}</div></div>
+                    <div><div style="font-size:11px;color:{subtext};">Rev Growth</div><div style="font-size:14px;font-weight:700;">{fdata['Rev Growth (YoY)']}</div></div>
+                    <div><div style="font-size:11px;color:{subtext};">Profit Growth</div><div style="font-size:14px;font-weight:700;">{fdata['Profit Growth (YoY)']}</div></div>
+                    <div><div style="font-size:11px;color:{subtext};">Div Yield</div><div style="font-size:14px;font-weight:700;">{fdata['Div Yield']}</div></div>
+                  </div>
+                </div>
+                """, unsafe_allow_html=True)
 
 
 def render_deals():
