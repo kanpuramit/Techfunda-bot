@@ -1025,8 +1025,12 @@ def render_scanner(payload):
                 st.session_state.card_limit += 40
                 st.rerun()
     else:
+        if "Industry" not in df.columns:
+            df["Industry"] = df["Sector"] if "Sector" in df.columns else "—"
+
         cols = [
             "Symbol",
+            "Industry",
             "Price (₹)",
             "1D (%)",
             "RS (100)",
