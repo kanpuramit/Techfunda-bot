@@ -105,6 +105,12 @@ div[data-testid="stDataFrame"] {{
 div[data-testid="stDataFrame"] canvas {{
   filter: {"invert(0.92) hue-rotate(180deg)" if DARK else "none"};
 }}
+/* Hide the floating dataframe toolbar (eye, download, search, fullscreen) on mobile so it never overlaps the header */
+@media (max-width: 768px) {{
+  div[data-testid="stElementToolbar"] {{
+    display: none !important;
+  }}
+}}
 div[data-testid="stElementToolbar"] {{
   top: 0px !important;
   right: 4px !important;
