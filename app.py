@@ -150,6 +150,7 @@ if theme_col.button("☀️ Light" if DARK else "🌙 Dark", use_container_width
     st.rerun()
 st.caption("All-NSE Technical Breakout • Pro Candlestick Charts • Sector Strength • v4")
 
+# Har index ke liye Yahoo ticker + ETF fallback (taaki koi missing na ho)
 BROAD_INDICES = {
     "Nifty 50": "^NSEI",
     "Nifty Next 50": "^NSMIDCP",
@@ -159,8 +160,8 @@ BROAD_INDICES = {
     "Nifty Midcap 50": "^NSEMDCP50",
     "Nifty Midcap 100": "^CNXMID",
     "Nifty Smallcap 100": "^CNXSC",
-    "Nifty Microcap 250": "^NIFTYMICROCAP250",
-    "Nifty Total Market": "^NIFTYTOTALMKT",
+    "Nifty Microcap 250": "MOMICRO.NS",
+    "Nifty Total Market": "GROWWDEFNC.NS",
     "Sensex": "^BSESN",
     "India VIX": "^INDIAVIX",
 }
@@ -175,21 +176,21 @@ SECTOR_INDICES = {
     "Nifty FMCG": "^CNXFMCG",
     "Nifty Realty": "^CNXREALTY",
     "Nifty PSU Bank": "^CNXPSUBANK",
-    "Nifty Private Bank": "^NIFTYPVTBANK",
+    "Nifty Private Bank": "PVTBANKADD.NS",
     "Nifty Media": "^CNXMEDIA",
     "Nifty Fin Service": "^CNXFIN",
-    "Nifty Capital Markets": "^NIFTYCAPITALMKT",
+    "Nifty Capital Markets": "CAPMKTETF.NS",
     "Nifty Infra": "^CNXINFRA",
     "Nifty Commodities": "^CNXCMDT",
     "Nifty Consumption": "^CNXCONSUM",
-    "Nifty Consumer Durables": "^NIFTYCONSDUR",
-    "Nifty Healthcare": "^NIFTYHEALTHCARE",
+    "Nifty Consumer Durables": "CONSUMBEES.NS",
+    "Nifty Healthcare": "HEALTHY.NS",
     "Nifty PSE": "^CNXPSE",
     "Nifty Service": "^CNXSERVICE",
     "Nifty MNC": "^CNXMNC",
-    "Nifty Oil & Gas": "^CNXOILGAS",
-    "Nifty India Defence": "^NIFTYDEFENCE",
-    "Nifty India Digital": "^NIFTYDIGITAL",
+    "Nifty Oil & Gas": "OILIETF.NS",
+    "Nifty India Defence": "MODEFENCE.NS",
+    "Nifty India Digital": "DIGITALETF.NS",
 }
 
 ALL_INDICES = {**BROAD_INDICES, **SECTOR_INDICES}
@@ -315,10 +316,10 @@ def fetch_index_table(indices_dict):
     for name, ticker in indices_dict.items():
         try:
             close = yf.Ticker(ticker).history(period="1y")["Close"].dropna()
-            if len(close) < 70:
+            if len(close) < 10:
                 continue
             cmp = float(close.iloc[-1])
-            ret = {n: round((cmp / float(close.iloc[-i]) - 1) * 100, 2)
+            ret = {n: round((cmp / float(close.iloc[-i]) - 1) * 100, 2) if len(close) >= i else 0.0
                    for n, i in (("1D (%)", 2), ("1W (%)", 6), ("1M (%)", 22), ("3M (%)", 64))}
             ma20 = close.rolling(20).mean().iloc[-1]
             ma50 = close.rolling(50).mean().iloc[-1]
@@ -336,7 +337,7 @@ def fetch_index_table(indices_dict):
 @st.cache_data(ttl=900)
 def download_chart(symbol, interval):
     period = {"1d": "2y", "1wk": "5y", "1mo": "max"}[interval]
-    ticker = symbol if (symbol.startswith("^") or symbol in ALL_INDICES.values()) else f"{symbol}.NS"
+    ticker = symbol if (symbol.startswith("^") or symbol.endswith(".NS") or symbol in ALL_INDICES.values()) else f"{symbol}.NS"
     df = yf.Ticker(ticker).history(period=period, interval=interval).dropna()
     if df.empty:
         raise ValueError("no data")
