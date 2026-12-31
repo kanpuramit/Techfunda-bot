@@ -15,7 +15,40 @@ APP_NAME = "TECHNO SCANNER"  # naam yahan badlein
 
 st.set_page_config(page_title=APP_NAME, page_icon="logo.png" if os.path.exists("logo.png") else "📈", layout="wide")
 
-st.session_state.setdefault("dark_mode", False)
+# Persist Dark/Light mode in browser localStorage (via st.components.v2) AND URL query_params fallback
+if "dark_mode" not in st.session_state:
+    qp_theme = st.query_params.get("theme", "")
+    st.session_state.dark_mode = (qp_theme == "dark")
+
+THEME_STORE_JS = """
+export default function ({ data, setStateValue }) {
+  const KEY = "techno_scanner_theme";
+  let stored = "";
+  try {
+    if (data && data.value !== null) localStorage.setItem(KEY, data.value);
+    stored = localStorage.getItem(KEY) || "";
+  } catch (e) {}
+  setStateValue("stored", stored);
+}
+"""
+
+def sync_theme():
+    if not hasattr(st.components, "v2"):
+        return
+    tstore = st.components.v2.component("theme_store", js=THEME_STORE_JS)
+    res = tstore(key="theme_store", data={"value": st.session_state.get("theme_save_val")},
+                 on_stored_change=lambda: None)
+    if res.stored is None or st.session_state.get("theme_loaded"):
+        return
+    st.session_state.theme_loaded = True
+    if res.stored in ("dark", "light"):
+        saved_dark = (res.stored == "dark")
+        if st.session_state.dark_mode != saved_dark:
+            st.session_state.dark_mode = saved_dark
+            st.query_params["theme"] = res.stored
+            st.rerun()
+
+sync_theme()
 DARK = st.session_state.dark_mode
 
 if DARK:
@@ -146,7 +179,11 @@ else:
     title_html = f'<div style="font-size:1.7rem;font-weight:900;letter-spacing:1.2px;color:#3730a3 !important;text-shadow:0 1px 0 rgba(255,255,255,0.8);line-height:1.2;margin-top:2px;">{APP_NAME}</div>'
 title_col.markdown(title_html, unsafe_allow_html=True)
 if theme_col.button("☀️ Light" if DARK else "🌙 Dark", use_container_width=True, key="theme_toggle"):
-    st.session_state.dark_mode = not st.session_state.dark_mode
+    new_dark = not st.session_state.dark_mode
+    st.session_state.dark_mode = new_dark
+    theme_str = "dark" if new_dark else "light"
+    st.session_state.theme_save_val = theme_str
+    st.query_params["theme"] = theme_str
     st.rerun()
 st.caption("All-NSE Technical Breakout • Pro Candlestick Charts • Sector Strength • v4")
 
