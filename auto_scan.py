@@ -3,6 +3,7 @@ import json
 import os
 from datetime import datetime, timezone, timedelta
 
+import numpy as np
 import pandas as pd
 import requests
 import yfinance as yf
