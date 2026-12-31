@@ -824,12 +824,20 @@ def render_breadth():
     hist = pd.DataFrame(payload.get("history", []))
     if len(hist) > 1:
         st.subheader("📈 Breadth History")
-        fig = go.Figure([go.Scatter(x=hist["date"], y=hist[f"dma{n}"] / hist["total"] * 100,
-                                    name=f"Above {n} DMA (%)") for n in (50, 200)])
-        fig.update_layout(height=300, template="plotly_dark" if DARK else "plotly_white",
-                          paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
-                          legend=dict(orientation="h"), margin=dict(l=10, r=10, t=10, b=10))
-        st.plotly_chart(fig, use_container_width=True)
+        days = pd.to_datetime(hist["date"]).dt.strftime("%d %b")
+        clr = "#f8fafc" if DARK else "#0f172a"
+        fig = go.Figure([go.Scatter(x=days, y=(hist[f"dma{n}"] / hist["total"] * 100).round(1),
+                                    name=f"Above {n} DMA (%)", mode="lines+markers") for n in (50, 200)])
+        fig.update_layout(height=320, font=dict(color=clr), paper_bgcolor="rgba(0,0,0,0)",
+                          plot_bgcolor="rgba(0,0,0,0)", hovermode=False,
+                          hoverlabel=dict(bgcolor="#1e293b" if DARK else "#ffffff", font_color=clr),
+                          legend=dict(orientation="h", y=1.15, x=0, font=dict(color=clr)),
+                          margin=dict(l=10, r=10, t=50, b=10))
+        fig.update_xaxes(type="category", tickfont=dict(color=clr), fixedrange=True, nticks=6)
+        fig.update_yaxes(tickfont=dict(color=clr), ticksuffix="%", fixedrange=True,
+                         gridcolor="rgba(148,163,184,0.25)")
+        st.plotly_chart(fig, use_container_width=True, theme=None, config={"staticPlot": True})
+        st.caption("Kitne % stocks apne 50 / 200 DMA ke upar hain. Line upar = market me zyada stocks majboot.")
 
     st.subheader("🤝 Bulk / Block Deals")
     if st.button("📄 View Bulk / Block Deals →", use_container_width=True):
@@ -895,12 +903,23 @@ def render_sectors():
     </div>
     """, unsafe_allow_html=True)
 
-    fig = go.Figure(go.Bar(x=sec["Sector"], y=sec["1M (%)"], text=sec["1M (%)"], textposition="outside",
-                           marker=dict(color=sec["1M (%)"], colorscale="RdBu")))
-    fig.update_layout(title="Sector 1-Month Performance (%)",
-                      template="plotly_dark" if DARK else "plotly_white", height=380,
-                      paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)")
-    st.plotly_chart(fig, use_container_width=True)
+    bars = sec.sort_values("1M (%)")  # sabse achha sector sabse upar
+    clr = "#f8fafc" if DARK else "#0f172a"
+    fig = go.Figure(go.Bar(
+        x=bars["1M (%)"], y=bars["Sector"].str.replace("Nifty ", "", regex=False), orientation="h",
+        text=[f"{v:+.1f}%" for v in bars["1M (%)"]], textposition="outside", cliponaxis=False,
+        textfont=dict(color=clr, size=12),
+        marker=dict(color=["#22c55e" if v >= 0 else "#ef4444" for v in bars["1M (%)"]])))
+    low, high = min(bars["1M (%)"].min(), 0), max(bars["1M (%)"].max(), 0)
+    pad = (high - low) * 0.2 or 1
+    fig.update_layout(title=dict(text="Sector 1-Month Performance (%)", font=dict(color=clr)),
+                      height=26 * len(bars) + 70, font=dict(color=clr),
+                      paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
+                      margin=dict(l=10, r=10, t=50, b=10))
+    fig.update_xaxes(range=[low - pad, high + pad], showticklabels=False, showgrid=False,
+                     zeroline=True, zerolinecolor="#94a3b8")
+    fig.update_yaxes(tickfont=dict(color=clr, size=12), automargin=True, dtick=1)
+    st.plotly_chart(fig, use_container_width=True, theme=None, config={"staticPlot": True})
 
     sec_event = st.dataframe(
         sec,
