@@ -246,9 +246,9 @@ SECTOR_INDICES = {
 ALL_INDICES = {**BROAD_INDICES, **SECTOR_INDICES}
 
 DEFAULTS = {
-    "setup_tab": "All Passed", "near_52w_pct": 25.0, "min_daily_vol": 1.0, "min_turnover": 5.0,
-    "min_rs_rating": 60, "min_1d_chg": -10.0, "min_1m_ret": -20.0,
-    "from_50ma_range": (-10.0, 35.0), "min_gap_pct": -10.0,
+    "setup_tab": "All Passed", "near_52w_pct": 100.0, "min_daily_vol": 0.0, "min_turnover": 0.0,
+    "min_rs_rating": 1, "min_1d_chg": -10.0, "min_1m_ret": -20.0,
+    "from_50ma_range": (-15.0, 50.0), "min_gap_pct": -10.0,
     "d_rsi_range": (0.0, 100.0), "w_rsi_range": (0.0, 100.0),
 }
 FLAGS = {
@@ -283,6 +283,8 @@ st.session_state.setdefault("mode", "Stocks")
 st.session_state.setdefault("view_mode", "Table")
 
 
+SAVED_FILTERS_FILE = "saved_filters.json"
+
 STORE_JS = """
 export default function ({ data, setStateValue }) {
   const KEY = "techno_scanner_filters";
@@ -296,18 +298,48 @@ export default function ({ data, setStateValue }) {
 """
 
 
+def load_saved_filters_file():
+    try:
+        with open(SAVED_FILTERS_FILE, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
 def save_filters():
-    st.session_state.saved_json = json.dumps({k: st.session_state[k] for k in DEFAULTS})
-    st.toast("✅ Filter save ho gaya")
+    data = {k: st.session_state[k] for k in DEFAULTS}
+    st.session_state.saved_json = json.dumps(data)
+    try:
+        with open(SAVED_FILTERS_FILE, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=2)
+    except OSError:
+        pass
+    st.toast("✅ Filter permanently save ho gaya (reset karne par hi hatega)")
 
 
 def reset_filters():
     st.session_state.update(DEFAULTS)
     st.session_state.saved_json = "{}"
-    st.toast("🔄 Filters default par aa gaye")
+    try:
+        if os.path.exists(SAVED_FILTERS_FILE):
+            os.remove(SAVED_FILTERS_FILE)
+    except OSError:
+        pass
+    st.toast("🔄 Filters reset ho gaye")
 
 
 def sync_saved_filters():
+    # 1. File-based persistent load (works across refreshes & devices)
+    if not st.session_state.get("filters_loaded"):
+        saved = load_saved_filters_file()
+        if saved:
+            for k, v in saved.items():
+                if k in DEFAULTS:
+                    st.session_state[k] = tuple(v) if isinstance(DEFAULTS[k], tuple) else v
+            st.session_state.filters_loaded = True
+            return
+
+    # 2. Browser localStorage backup sync
     if not hasattr(st.components, "v2"):
         return
     store = st.components.v2.component("filter_store", js=STORE_JS)
@@ -900,8 +932,8 @@ def render_filters():
             cols[i % 2].checkbox(label, key=key)
         # Sliders: 75% width on left, 25% empty margin on right for safe mobile scrolling
         for label, min_val, max_val, step, key in [
-            ("Near 52-week high (Within %)", 1.0, 35.0, 0.5, "near_52w_pct"),
-            ("Volume (Daily vs 20D Avg)", 0.5, 5.0, 0.1, "min_daily_vol"),
+            ("Near 52-week high (Within %)", 1.0, 100.0, 0.5, "near_52w_pct"),
+            ("Volume (Daily vs 20D Avg)", 0.0, 5.0, 0.1, "min_daily_vol"),
             ("Min Avg Turnover (₹ Cr)", 0.0, 100.0, 1.0, "min_turnover"),
             ("Min RS Rating", 1, 100, 1, "min_rs_rating"),
             ("Daily RSI Range", 0.0, 100.0, 1.0, "d_rsi_range"),
@@ -922,9 +954,18 @@ def render_filters():
 def apply_filters(df):
     s = st.session_state
     lo, hi = s.from_50ma_range
-    df = df[(df["pct_below_52w"] <= s.near_52w_pct) & (df["Daily Vol"] >= s.min_daily_vol)
-            & (df["RS (100)"] >= s.min_rs_rating) & (df["1D (%)"] >= s.min_1d_chg)
-            & (df["1M (%)"] >= s.min_1m_ret) & df["From 50MA (%)"].between(lo, hi)]
+    if s.near_52w_pct < 100.0:
+        df = df[df["pct_below_52w"] <= s.near_52w_pct]
+    if s.min_daily_vol > 0.0:
+        df = df[df["Daily Vol"] >= s.min_daily_vol]
+    if s.min_rs_rating > 1:
+        df = df[df["RS (100)"] >= s.min_rs_rating]
+    if s.min_1d_chg > -10.0:
+        df = df[df["1D (%)"] >= s.min_1d_chg]
+    if s.min_1m_ret > -20.0:
+        df = df[df["1M (%)"] >= s.min_1m_ret]
+    if (lo, hi) != (-15.0, 50.0):
+        df = df[df["From 50MA (%)"].between(lo, hi)]
     if s.setup_tab == "Just Broke Out":
         df = df[df["is_fresh_bo"]]
     elif s.setup_tab == "Basing (Near High)":

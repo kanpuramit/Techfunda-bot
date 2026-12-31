@@ -301,7 +301,7 @@ def main():
     previous, history = update_history(last_day.isoformat(), breadth, base["Symbol"].tolist())
     new = set() if previous is None else set(base["Symbol"]) - previous
     df["is_new"] = df["Symbol"].isin(new)
-    save = df[df["pct_below_52w"] <= 35].drop(columns=["Raw_RS", "Raw_RS_Old", "RS_Old", *flags])
+    save = df.drop(columns=["Raw_RS", "Raw_RS_Old", "RS_Old", *flags])
     save = save.sort_values(["RS (100)", "Daily Vol"], ascending=False).reset_index(drop=True)
 
 
