@@ -424,7 +424,13 @@ button{padding:6px 14px;border:1px solid #cbd5e1;background:#fff;border-radius:6
 #bar{display:flex;gap:6px;margin-bottom:4px}#info{min-height:30px}
 #price,#rsi{touch-action:pan-y}</style>
 <div id="bar"><button id="in">＋</button><button id="out">－</button><button id="reset">Reset</button></div>
-<div id="info"></div><div id="price"></div><div id="rsi"></div>
+<div id="info"></div><div id="price"></div>
+<div style="display:flex;gap:14px;align-items:center;font-size:12px;font-weight:600;padding:4px 2px 2px 2px;color:#334155;">
+  <span><span style="display:inline-block;width:12px;height:3px;background:#2563eb;vertical-align:middle;margin-right:4px;border-radius:2px;"></span>RSI (14)</span>
+  <span><span style="display:inline-block;width:12px;height:3px;background:#f59e0b;vertical-align:middle;margin-right:4px;border-radius:2px;"></span>Avg (14 MA)</span>
+  <span style="color:#64748b;font-weight:500;">— Levels: 60 / 40</span>
+</div>
+<div id="rsi"></div>
 <script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
 <script>
 const D = __DATA__, N = D.candles.length;
@@ -449,7 +455,14 @@ D.mas.forEach(l => line(price, l));
   price: lv.price, color: lv.color, lineWidth: 1, lineStyle: 2,
   axisLabelVisible: true, title: lv.title
 }));
-D.rsi.forEach(l => line(rsi, l));
+D.rsi.forEach((l, idx) => {
+  const s = rsi.addLineSeries({color: l.color, lineWidth: 2, title: l.name, priceLineVisible: false});
+  s.setData(l.data);
+  if (idx === 0) {
+    s.createPriceLine({price: 60, color: '#16a34a', lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: '60'});
+    s.createPriceLine({price: 40, color: '#dc2626', lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: '40'});
+  }
+});
 let syncing = false;
 [[price, rsi], [rsi, price]].forEach(([a, b]) => a.timeScale().subscribeVisibleLogicalRangeChange(r => {
   if (syncing || !r) return;
@@ -496,9 +509,9 @@ def draw_chart(df, mas, bars):
     }
     html = CHART_HTML.replace("__DATA__", json.dumps(data))
     if hasattr(st, "iframe"):
-        st.iframe(html, height=640)
+        st.iframe(html, height=665)
     else:
-        components.html(html, height=640)
+        components.html(html, height=665)
 
 
 def render_stock_detail(sym):
