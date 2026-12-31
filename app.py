@@ -1032,13 +1032,20 @@ def render_scanner(payload):
             "RS (100)",
             "RS Δ",
             "Daily Vol",
+            "Weekly Vol",
             "Deliv %",
+            "Weekly Deliv %",
             "Turnover (Cr)",
             "1M (%)",
             "From 50MA (%)",
             "ATR (%)",
             "MA (21/50/200)",
         ]
+        # Agar scan JSON me alag naam se hon ya abhi missing hon toh app crash na ho
+        if "Weekly Vol" not in df.columns:
+            df["Weekly Vol"] = df["Weekly Volume"] if "Weekly Volume" in df.columns else "—"
+        if "Weekly Deliv %" not in df.columns:
+            df["Weekly Deliv %"] = df["Weekly Delivery %"] if "Weekly Delivery %" in df.columns else "—"
         st.markdown('<div style="height:10px;"></div>', unsafe_allow_html=True)
         event = st.dataframe(
             df[[c for c in cols if c in df]],

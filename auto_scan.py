@@ -59,6 +59,26 @@ def get_delivery(day):
     return {str(s).strip(): float(p) for s, p in zip(df["SYMBOL"], per) if pd.notna(p)}
 
 
+def get_weekly_delivery(end_day, num_days=5):
+    """Fetch last 5 valid trading days' NSE delivery % and return average per symbol."""
+    totals = {}
+    counts = {}
+    fetched = 0
+    d = end_day
+    for _ in range(12):  # look back up to 12 calendar days to cover weekends/holidays
+        if fetched >= num_days:
+            break
+        if d.weekday() < 5:  # Mon-Fri
+            deliv_map = get_delivery(d)
+            if deliv_map:
+                fetched += 1
+                for sym, val in deliv_map.items():
+                    totals[sym] = totals.get(sym, 0.0) + val
+                    counts[sym] = counts.get(sym, 0) + 1
+        d -= timedelta(days=1)
+    return {sym: round(totals[sym] / counts[sym], 2) for sym in totals if counts[sym] > 0}
+
+
 def get_deals():
     deals = []
     for kind in ("bulk", "block"):
@@ -99,6 +119,12 @@ def analyse(sym, hist, nifty):
 
     vol = float(v.iloc[-1])
     avg_vol = float(v.iloc[-21:-1].mean())
+
+    # Weekly Volume ratio: last 5 trading days total vs prior 10-week (50-day) average weekly volume
+    week_vol = float(v.iloc[-5:].sum())
+    prev_10w_avg = float(v.iloc[-55:-5].sum() / 10.0) if len(v) >= 55 else 0.0
+    weekly_vol_ratio = round(week_vol / prev_10w_avg, 2) if prev_10w_avg > 0 else 0.0
+
     last_10 = c.diff().iloc[-11:-1]
     down_vol = v.iloc[-11:-1][last_10 < 0]
     max_down = float(down_vol.max()) if not down_vol.empty else 0.0
@@ -151,6 +177,7 @@ def analyse(sym, hist, nifty):
         "pct_below_52w": round(below, 2),
         "is_fresh_bo": bool(cmp > h.iloc[-253:-1].max()),
         "Daily Vol": round(vol / avg_vol, 2) if avg_vol > 0 else 0.0,
+        "Weekly Vol": weekly_vol_ratio,
         "Turnover (Cr)": round(float((c * v).iloc[-20:].mean()) / 1e7, 2),
         "1M (%)": round(pct(cmp, float(c.iloc[-22])), 2),
         "From 50MA (%)": round(pct(cmp, ma50), 2),
@@ -242,6 +269,8 @@ def main():
     delivery = get_delivery(last_day)
     df["Deliv %"] = df["Symbol"].map(delivery)
     df["is_high_delivery"] = df["Deliv %"] >= 50
+    weekly_delivery = get_weekly_delivery(last_day, num_days=5)
+    df["Weekly Deliv %"] = df["Symbol"].map(weekly_delivery)
     base = df[(df["pct_below_52w"] <= 25) & (df["Daily Vol"] >= 1)
               & (df["RS (100)"] >= 60) & (df["Turnover (Cr)"] >= 5)]
     previous, history = update_history(last_day.isoformat(), breadth, base["Symbol"].tolist())
