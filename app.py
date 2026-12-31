@@ -205,7 +205,6 @@ BROAD_INDICES = {
     "Nifty Midcap 100": "^CNXMID",
     "Nifty Smallcap 100": "^CNXSC",
     "Nifty Microcap 250": "MOMICRO.NS",
-    "Nifty Total Market": "GROWWDEFNC.NS",
     "Sensex": "^BSESN",
     "India VIX": "^INDIAVIX",
 }
@@ -283,8 +282,6 @@ st.session_state.setdefault("mode", "Stocks")
 st.session_state.setdefault("view_mode", "Table")
 
 
-SAVED_FILTERS_FILE = "saved_filters_v2.json"
-
 STORE_JS = """
 export default function ({ data, setStateValue }) {
   const KEY = "techno_scanner_filters_v2";
@@ -298,48 +295,20 @@ export default function ({ data, setStateValue }) {
 """
 
 
-def load_saved_filters_file():
-    try:
-        with open(SAVED_FILTERS_FILE, "r", encoding="utf-8") as f:
-            return json.load(f)
-    except (OSError, ValueError):
-        return {}
-
-
 def save_filters():
     data = {k: st.session_state[k] for k in DEFAULTS}
     st.session_state.saved_json = json.dumps(data)
-    try:
-        with open(SAVED_FILTERS_FILE, "w", encoding="utf-8") as f:
-            json.dump(data, f, indent=2)
-    except OSError:
-        pass
     st.toast("✅ Filter permanently save ho gaya (reset karne par hi hatega)")
 
 
 def reset_filters():
     st.session_state.update(DEFAULTS)
     st.session_state.saved_json = "{}"
-    try:
-        if os.path.exists(SAVED_FILTERS_FILE):
-            os.remove(SAVED_FILTERS_FILE)
-    except OSError:
-        pass
     st.toast("🔄 Filters reset ho gaye")
 
 
 def sync_saved_filters():
-    # 1. File-based persistent load (works across refreshes & devices)
-    if not st.session_state.get("filters_loaded"):
-        saved = load_saved_filters_file()
-        if saved:
-            for k, v in saved.items():
-                if k in DEFAULTS:
-                    st.session_state[k] = tuple(v) if isinstance(DEFAULTS[k], tuple) else v
-            st.session_state.filters_loaded = True
-            return
-
-    # 2. Browser localStorage backup sync
+    # Browser localStorage: har user ke filters alag
     if not hasattr(st.components, "v2"):
         return
     store = st.components.v2.component("filter_store", js=STORE_JS)
@@ -371,23 +340,13 @@ def open_from_search():
 
 @st.cache_data(ttl=86400)
 def download_nse_master():
-    dfs = []
-    for url in (
-        "https://nsearchives.nseindia.com/content/equities/EQUITY_L.csv",
-        "https://nsearchives.nseindia.com/content/equities/SME_EQUITY_L.csv",
-    ):
-        try:
-            r = requests.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=20)
-            r.raise_for_status()
-            d = pd.read_csv(io.StringIO(r.text))
-            d["SYMBOL"] = d["SYMBOL"].astype(str).str.strip()
-            d["LABEL"] = d["SYMBOL"] + " — " + d["NAME OF COMPANY"].astype(str).str.strip()
-            dfs.append(d[["SYMBOL", "NAME OF COMPANY", "LABEL"]])
-        except Exception:
-            continue
-    if not dfs:
-        return pd.DataFrame(columns=["SYMBOL", "NAME OF COMPANY", "LABEL"])
-    return pd.concat(dfs, ignore_index=True).drop_duplicates(subset=["SYMBOL"])
+    url = "https://nsearchives.nseindia.com/content/equities/EQUITY_L.csv"
+    r = requests.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=20)
+    r.raise_for_status()
+    df = pd.read_csv(io.StringIO(r.text))
+    df["SYMBOL"] = df["SYMBOL"].astype(str).str.strip()
+    df["LABEL"] = df["SYMBOL"] + " — " + df["NAME OF COMPANY"].astype(str).str.strip()
+    return df[["SYMBOL", "NAME OF COMPANY", "LABEL"]]
 
 
 def get_nse_master():
@@ -500,11 +459,11 @@ def fetch_fundamentals(symbol):
             "Forward P/E": fmt_num(info.get("forwardPE")),
             "P/B Ratio": fmt_num(info.get("priceToBook")),
             "ROE": fmt_pct(info.get("returnOnEquity")),
-            "Debt/Equity": fmt_num(info.get("debtToEquity")),
+            "Debt/Equity": fmt_num(None if info.get("debtToEquity") is None else info["debtToEquity"] / 100),
             "Rev Growth (YoY)": fmt_pct(info.get("revenueGrowth")),
             "Profit Growth (YoY)": fmt_pct(info.get("earningsGrowth")),
             "OPM (Margin)": fmt_pct(info.get("operatingMargins")),
-            "Div Yield": fmt_pct(info.get("dividendYield")),
+            "Div Yield": fmt_num(info.get("dividendYield"), "%"),
         }
     except Exception:
         return None
@@ -712,7 +671,9 @@ def render_stock_detail(sym):
     per_year = {"Day": 252, "Week": 52, "Month": 12}[tf]
     bars = min(len(df), {"6M": per_year // 2, "1Y": per_year, "2Y": per_year * 2, "All": len(df)}[rng])
     draw_chart(df, [(col, label + unit, clr) for on, (col, label, clr, _) in zip(shown, mas) if on], bars)
-    st.caption(f"[Open in TradingView ↗](https://www.tradingview.com/chart/?symbol=NSE%3A{sym})")
+    if not is_index:
+        tv_sym = sym.replace("&", "_").replace("-", "_")
+        st.caption(f"[Open in TradingView ↗](https://www.tradingview.com/chart/?symbol=NSE%3A{tv_sym})")
 
     with st.expander("🧮 Position Size Calculator"):
         pc1, pc2, pc3, pc4 = st.columns(4)
@@ -987,9 +948,9 @@ def apply_filters(df):
             else:
                 st.warning(f"'{label}' ka data scan file me nahi hai. Scan dobara chalayein.")
     if s.only_ema_stack:
-        df = df[(df["Price (₹)"] > df["EMA21"]) & (df["EMA21"] > df["MA50"]) & (df["MA50"] > df["MA200"])]
+        df = df[(df["MA200"] > 0) & (df["MA50"] > 0) & (df["Price (₹)"] > df["EMA21"]) & (df["EMA21"] > df["MA50"]) & (df["MA50"] > df["MA200"])]
     if s.only_above_all_ma:
-        df = df[(df["Price (₹)"] > df[["EMA21", "MA50", "MA200"]].max(axis=1))]
+        df = df[(df["MA200"] > 0) & (df["MA50"] > 0) & (df["Price (₹)"] > df[["EMA21", "MA50", "MA200"]].max(axis=1))]
     if "Turnover (Cr)" in df:
         df = df[df["Turnover (Cr)"] >= s.min_turnover]
     if "Gap (%)" in df and s.min_gap_pct > -10:
@@ -1131,12 +1092,14 @@ t1, t2, t3 = st.columns([1.2, 1.2, 1.3])
 if t1.button("📈 Stocks", use_container_width=True,
              type="primary" if st.session_state.mode == "Stocks" else "secondary"):
     st.session_state.mode = "Stocks"
+    st.session_state.selected_stock = None
     st.session_state.show_deals = False
     st.rerun()
 if t2.button("🧭 Sectors", use_container_width=True,
              type="primary" if st.session_state.mode == "Sectors" else "secondary"):
     st.session_state.mode = "Sectors"
     st.session_state.selected_stock = None
+    st.session_state.show_deals = False
     st.rerun()
 if st.session_state.mode == "Stocks" and not st.session_state.selected_stock and not st.session_state.show_deals:
     if t3.button("✖️ Hide" if st.session_state.show_filters else "⚙️ Filters", use_container_width=True):
