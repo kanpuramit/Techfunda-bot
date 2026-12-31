@@ -532,15 +532,17 @@ def render_stock_detail(sym):
     st.session_state.setdefault("chart_tf", "Day")
     st.session_state.setdefault("chart_rng", "6M")
 
-    tf_cols = st.columns(3)
-    for col, opt in zip(tf_cols, ["Day", "Week", "Month"]):
+    tf_lbl, tf_c1, tf_c2, tf_c3 = st.columns([1.4, 1, 1, 1])
+    tf_lbl.markdown(f"<div style='font-size:13px;font-weight:700;color:{subtext};padding-top:8px;'>Timeframe:</div>", unsafe_allow_html=True)
+    for col, opt in zip((tf_c1, tf_c2, tf_c3), ["Day", "Week", "Month"]):
         if col.button(opt, key=f"tf_{opt}", use_container_width=True,
                       type="primary" if st.session_state.chart_tf == opt else "secondary"):
             st.session_state.chart_tf = opt
             st.rerun()
 
-    rng_cols = st.columns(4)
-    for col, opt in zip(rng_cols, ["6M", "1Y", "2Y", "All"]):
+    rng_lbl, r_c1, r_c2, r_c3, r_c4 = st.columns([1.4, 0.85, 0.85, 0.85, 0.85])
+    rng_lbl.markdown(f"<div style='font-size:13px;font-weight:700;color:{subtext};padding-top:8px;'>Range:</div>", unsafe_allow_html=True)
+    for col, opt in zip((r_c1, r_c2, r_c3, r_c4), ["6M", "1Y", "2Y", "All"]):
         if col.button(opt, key=f"rng_{opt}", use_container_width=True,
                       type="primary" if st.session_state.chart_rng == opt else "secondary"):
             st.session_state.chart_rng = opt
