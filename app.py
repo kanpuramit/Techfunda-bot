@@ -191,6 +191,12 @@ SECTOR_INDICES = {
     "Nifty Oil & Gas": "OILIETF.NS",
     "Nifty India Defence": "MODEFENCE.NS",
     "Nifty India Digital": "DIGITALETF.NS",
+    "Nifty CPSE": "CPSEETF.NS",
+    "Nifty Manufacturing": "MAKEINDIA.NS",
+    "Nifty EV & Mobility": "EVINDIA.NS",
+    "Nifty India Tourism": "TOURISM.NS",
+    "Nifty Housing": "HOUSING.NS",
+    "Nifty Chemicals": "CHEM.NS",
 }
 
 ALL_INDICES = {**BROAD_INDICES, **SECTOR_INDICES}
@@ -628,10 +634,16 @@ def render_sectors():
         st.warning("Sector data nahi mila. Refresh karein.")
         return
 
-    c1, c2, c3 = st.columns(3)
-    c1.metric("Top Sector", sec.iloc[0]["Sector"])
-    c2.metric("Best 1M Return", f"{sec['1M (%)'].max()}%")
-    c3.metric("Strongest 1D", f"{sec['1D (%)'].max()}%")
+    top_sec_name = sec.iloc[0]["Sector"].replace("Nifty ", "")
+    best_1m = f"{sec['1M (%)'].max():+.2f}%"
+    best_1d = f"{sec['1D (%)'].max():+.2f}%"
+    st.markdown(f"""
+    <div style="display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:8px;margin:6px 0 8px 0;">
+      <div class="metric-card m-blue"><div class="m-label">Top Sector</div><div style="font-size:15px;font-weight:800;color:{m_val_clr};line-height:1.2;">{top_sec_name}</div></div>
+      <div class="metric-card m-green"><div class="m-label">Best 1M</div><div style="font-size:16px;font-weight:800;color:{m_val_clr};line-height:1.2;">{best_1m}</div></div>
+      <div class="metric-card m-yellow"><div class="m-label">Best 1D</div><div style="font-size:16px;font-weight:800;color:{m_val_clr};line-height:1.2;">{best_1d}</div></div>
+    </div>
+    """, unsafe_allow_html=True)
 
     fig = go.Figure(go.Bar(x=sec["Sector"], y=sec["1M (%)"], text=sec["1M (%)"], textposition="outside",
                            marker=dict(color=sec["1M (%)"], colorscale="RdBu")))
