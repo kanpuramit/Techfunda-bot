@@ -993,6 +993,8 @@ def render_scanner(payload):
 
     all_df = pd.DataFrame(payload["stocks"])
     df = apply_filters(all_df)
+    names = dict(zip(nse_master["SYMBOL"], nse_master["NAME OF COMPANY"]))
+    df.insert(df.columns.get_loc("Symbol") + 1, "Company", df["Symbol"].map(names).fillna(""))
 
     total_scanned = payload.get("total_scanned", len(all_df))
     matches = len(df)
@@ -1042,6 +1044,7 @@ def render_scanner(payload):
             <div class="stock-card">
               <b style="font-size:18px">{r['Symbol']}</b>
               <span class="rs-box" style="float:right">RS {int(r['RS (100)'])} ({int(r['RS Δ']):+d})</span>
+              <div style="font-size:12px;color:{subtext}">{r['Company']}</div>
               <div>{tags}</div>
               <div style="margin-top:6px;font-size:13px">₹{r['Price (₹)']} (<span style="color:{clr}">{r['1D (%)']:+}%</span>)
               • Vol <b>{r['Daily Vol']}x</b> • 52W <b>-{r['pct_below_52w']}%</b></div>
@@ -1055,6 +1058,7 @@ def render_scanner(payload):
     else:
         cols = [
             "Symbol",
+            "Company",
             "Price (₹)",
             "1D (%)",
             "RS (100)",

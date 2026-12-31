@@ -56,9 +56,12 @@ def get_delivery(day):
                  f"sec_bhavdata_full_{day:%d%m%Y}.csv")
     if not {"SYMBOL", "SERIES", "DELIV_PER"} <= set(df.columns):
         return {}
-    df = df[df["SERIES"].astype(str).str.strip().isin(["EQ", "BE"])]
+    series = df["SERIES"].astype(str).str.strip()
     per = pd.to_numeric(df["DELIV_PER"], errors="coerce")
-    return {str(s).strip(): float(p) for s, p in zip(df["SYMBOL"], per) if pd.notna(p)}
+    # BE/BZ = Trade-to-Trade: delivery compulsory hai, file me "-" aaye to 100%
+    per = per.mask(series.isin(["BE", "BZ"]) & per.isna(), 100.0)
+    keep = series.isin(["EQ", "BE", "BZ"]) & per.notna()
+    return {str(s).strip(): float(p) for s, p in zip(df.loc[keep, "SYMBOL"], per[keep])}
 
 
 def get_weekly_delivery(end_day, num_days=5):
