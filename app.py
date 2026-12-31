@@ -392,10 +392,10 @@ def download_chart(symbol, interval):
     if df.empty:
         raise ValueError("no data")
     c = df["Close"]
-    df["MA10"] = c.rolling(10).mean()
-    df["MA21"] = c.ewm(span=21, adjust=False).mean()
-    df["MA50"] = c.rolling(50).mean()
-    df["MA200"] = c.rolling(200).mean()
+    df["EMA20"] = c.ewm(span=20, adjust=False).mean()
+    df["EMA50"] = c.ewm(span=50, adjust=False).mean()
+    df["EMA100"] = c.ewm(span=100, adjust=False).mean()
+    df["EMA200"] = c.ewm(span=200, adjust=False).mean()
     df["VOL_MA"] = df["Volume"].rolling(20).mean()
     df["RSI"] = compute_rsi(c)
     df["RSI_MA"] = df["RSI"].rolling(14).mean()
@@ -442,7 +442,7 @@ const vol = price.addHistogramSeries({priceScaleId: 'vol', priceFormat: {type: '
 vol.setData(D.volume);
 price.priceScale('vol').applyOptions({scaleMargins: {top: 0.82, bottom: 0}});
 candles.priceScale().applyOptions({scaleMargins: {top: 0.05, bottom: 0.2}});
-const line = (chart, l) => chart.addLineSeries({color: l.color, lineWidth: 1, title: l.name,
+const line = (chart, l) => chart.addLineSeries({color: l.color, lineWidth: 2, title: l.name,
   priceLineVisible: false}).setData(l.data);
 D.mas.forEach(l => line(price, l));
 (D.levels || []).forEach(lv => candles.createPriceLine({
@@ -532,9 +532,21 @@ def render_stock_detail(sym):
     tf = c1.radio("Timeframe", ["Day", "Week", "Month"], horizontal=True, label_visibility="collapsed")
     rng = c2.radio("Range", ["6M", "1Y", "2Y", "All"], index=0, horizontal=True, label_visibility="collapsed")
     unit = {"Day": "D", "Week": "W", "Month": "M"}[tf]
-    mas = [("MA10", "10", "#0d9488"), ("MA21", "21", "#f59e0b"),
-           ("MA50", "50", "#3b82f6"), ("MA200", "200", "#9333ea")]
-    shown = [col.checkbox(label + unit, value=True) for col, (_, label, _) in zip(st.columns(4), mas)]
+    mas = [
+        ("EMA20", "20", "#16a34a"),   # Green
+        ("EMA50", "50", "#dc2626"),   # Red
+        ("EMA100", "100", "#2563eb"), # Blue
+        ("EMA200", "200", "#111827"), # Black
+    ]
+    st.markdown("""
+    <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;font-size:13px;font-weight:600;margin:4px 0 6px 0;">
+      <span><span style="display:inline-block;width:14px;height:4px;background:#16a34a;vertical-align:middle;margin-right:4px;border-radius:2px;"></span>20 EMA (Green)</span>
+      <span><span style="display:inline-block;width:14px;height:4px;background:#dc2626;vertical-align:middle;margin-right:4px;border-radius:2px;"></span>50 EMA (Red)</span>
+      <span><span style="display:inline-block;width:14px;height:4px;background:#2563eb;vertical-align:middle;margin-right:4px;border-radius:2px;"></span>100 EMA (Blue)</span>
+      <span><span style="display:inline-block;width:14px;height:4px;background:#111827;border:1px solid #94a3b8;vertical-align:middle;margin-right:4px;border-radius:2px;"></span>200 EMA (Black)</span>
+    </div>
+    """, unsafe_allow_html=True)
+    shown = [col.checkbox(f"{label} EMA", value=True, key=f"chk_{col_name}") for col, (col_name, label, _) in zip(st.columns(4), mas)]
 
     df = daily if tf == "Day" else weekly if tf == "Week" else fetch_chart(sym, "1mo")
     if df.empty:
