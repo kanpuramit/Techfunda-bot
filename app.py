@@ -559,7 +559,7 @@ def render_stock_detail(sym):
     ]
     ema_cols = st.columns(4)
     shown = [
-        col.checkbox(f"{dot} {label}", value=True, key=f"chk_{col_name}", help=f"{label} EMA")
+        col.checkbox(f"{dot} {label}", value=True, key=f"chk_{col_name}")
         for col, (col_name, label, _, dot) in zip(ema_cols, mas)
     ]
 
@@ -569,7 +569,7 @@ def render_stock_detail(sym):
         return
     per_year = {"Day": 252, "Week": 52, "Month": 12}[tf]
     bars = min(len(df), {"6M": per_year // 2, "1Y": per_year, "2Y": per_year * 2, "All": len(df)}[rng])
-    draw_chart(df, [(col, label + unit, clr) for on, (col, label, clr) in zip(shown, mas) if on], bars)
+    draw_chart(df, [(col, label + unit, clr) for on, (col, label, clr, _) in zip(shown, mas) if on], bars)
     st.caption(f"[Open in TradingView ↗](https://www.tradingview.com/chart/?symbol=NSE%3A{sym})")
 
     with st.expander("🧮 Position Size Calculator"):
