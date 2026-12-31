@@ -95,27 +95,28 @@ div[data-baseweb="select"] > div {{background:{select_bg}; color:{text}; border-
 
 /* Fix dataframe floating toolbar overlapping buttons on mobile */
 div[data-testid="stDataFrame"] {{
-  margin-top: 0.6rem !important;
   position: relative;
   z-index: 1;
   border-radius: 10px;
-  overflow: hidden;
   border: 1px solid {card_border};
 }}
 div[data-testid="stDataFrame"] canvas {{
   filter: {"invert(0.92) hue-rotate(180deg)" if DARK else "none"};
 }}
-/* Hide the floating dataframe toolbar (eye, download, search, fullscreen) on mobile so it never overlaps the header */
-@media (max-width: 768px) {{
-  div[data-testid="stElementToolbar"] {{
-    display: none !important;
-  }}
+/* Shift the floating dataframe toolbar (eye, download, search, fullscreen) above the table so it never overlaps the header */
+div[data-testid="stDataFrame"] {{
+  margin-top: 2.4rem !important;
+  overflow: visible !important;
 }}
 div[data-testid="stElementToolbar"] {{
-  top: 0px !important;
-  right: 4px !important;
+  top: -2.2rem !important;
+  right: 0px !important;
+  opacity: 1 !important;
   background: {card_bg} !important;
-  border-radius: 6px;
+  border: 1px solid {card_border} !important;
+  border-radius: 8px !important;
+  padding: 2px 4px !important;
+  z-index: 10 !important;
 }}
 
 /* Force Stocks / Sectors / Filters & Table / Cards buttons into a single row on mobile */
