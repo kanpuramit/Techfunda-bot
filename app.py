@@ -252,6 +252,8 @@ DEFAULTS = {
     "d_rsi_range": (0.0, 100.0), "w_rsi_range": (0.0, 100.0),
 }
 FLAGS = {
+    "only_ipo": ("IPO Stocks (≤1Y)", "is_ipo"),
+    "only_ipo_bo": ("IPO Breakout", "is_ipo_bo"),
     "only_stage2": ("Stage 2 (Trend)", "is_stage2"),
     "only_pocket_pivot": ("Pocket Pivot", "is_pocket_pivot"),
     "only_above_21ema": ("Above 21 EMA", "above_21"),
@@ -999,7 +1001,8 @@ def render_scanner(payload):
         st.rerun()
 
     if st.session_state.view_mode == "Cards":
-        badges = [("is_fresh_bo", "bo", "🔥 52W Breakout"), ("is_pocket_pivot", "pp", "⚡ Pocket Pivot"),
+        badges = [("is_ipo_bo", "bo", "🚀 IPO Breakout"), ("is_ipo", "pp", "🆕 IPO"),
+                  ("is_fresh_bo", "bo", "🔥 52W Breakout"), ("is_pocket_pivot", "pp", "⚡ Pocket Pivot"),
                   ("is_stage2", "s2", "Stage 2"), ("above_21", "ema", "Above 21 EMA"),
                   ("is_new", "bo", "🆕 Aaj Naya"), ("is_vcp", "s2", "VCP"),
                   ("is_tight3", "s2", "3D Tight"), ("is_inside_bar", "pp", "Inside Bar"),

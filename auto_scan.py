@@ -105,24 +105,37 @@ def update_history(day, breadth, signals):
 
 
 def analyse(sym, hist, nifty):
+    n_days = len(hist)
+    is_ipo = bool(n_days <= 250)
     c, h, l, o, v = (hist[k] for k in ["Close", "High", "Low", "Open", "Volume"])
     cmp, prev = float(c.iloc[-1]), float(c.iloc[-2])
     high_52w = float(h.iloc[-252:].max())
     below = (high_52w - cmp) / high_52w * 100
 
+    # IPO Breakout: listed <= 250 trading days AND closing above prior all-time high
+    prev_ath = float(h.iloc[:-1].max()) if n_days > 1 else cmp
+    is_fresh_bo = bool(cmp > h.iloc[-253:-1].max()) if n_days >= 253 else bool(cmp > prev_ath)
+    is_ipo_bo = bool(is_ipo and cmp > prev_ath)
+
     ema10 = c.ewm(span=10, adjust=False).mean()
     ema20 = c.ewm(span=20, adjust=False).mean()
     ema21 = float(c.ewm(span=21, adjust=False).mean().iloc[-1])
-    ma50 = float(c.rolling(50).mean().iloc[-1])
-    ma200_series = c.rolling(200).mean()
-    ma200 = float(ma200_series.iloc[-1])
+    ma50 = float(c.rolling(50).mean().iloc[-1]) if n_days >= 50 else np.nan
+    ma200_series = c.rolling(200).mean() if n_days >= 200 else None
+    ma200 = float(ma200_series.iloc[-1]) if ma200_series is not None else np.nan
 
     vol = float(v.iloc[-1])
-    avg_vol = float(v.iloc[-21:-1].mean())
+    avg_vol = float(v.iloc[-21:-1].mean()) if n_days >= 21 else float(v.iloc[:-1].mean())
 
     # Weekly Volume ratio: last 5 trading days total vs prior 10-week (50-day) average weekly volume
     week_vol = float(v.iloc[-5:].sum())
-    prev_10w_avg = float(v.iloc[-55:-5].sum() / 10.0) if len(v) >= 55 else 0.0
+    if n_days >= 55:
+        prev_10w_avg = float(v.iloc[-55:-5].sum() / 10.0)
+    elif n_days > 10:
+        prev_weeks = (n_days - 5) / 5.0
+        prev_10w_avg = float(v.iloc[:-5].sum() / prev_weeks) if prev_weeks > 0 else 0.0
+    else:
+        prev_10w_avg = 0.0
     weekly_vol_ratio = round(week_vol / prev_10w_avg, 2) if prev_10w_avg > 0 else 0.0
 
     last_10 = c.diff().iloc[-11:-1]
@@ -130,19 +143,24 @@ def analyse(sym, hist, nifty):
     max_down = float(down_vol.max()) if not down_vol.empty else 0.0
 
     def raw_rs(end):
-        base = float(c.iloc[end])
-        return 0.6 * pct(base, float(c.iloc[end - 63])) + 0.4 * pct(base, float(c.iloc[end - 126]))
+        idx_end = end if abs(end) <= n_days else -n_days
+        base = float(c.iloc[idx_end])
+        r63 = pct(base, float(c.iloc[max(-n_days, idx_end - 63)]))
+        r126 = pct(base, float(c.iloc[max(-n_days, idx_end - 126)]))
+        return 0.6 * r63 + 0.4 * r126
 
     tr = pd.concat([h - l, (h - c.shift()).abs(), (l - c.shift()).abs()], axis=1).max(axis=1)
     d_rsi = rsi(c)
-    w_rsi = rsi(c.resample("W-FRI").last().dropna())
+    w_series = c.resample("W-FRI").last().dropna()
+    w_rsi = rsi(w_series) if len(w_series) >= 15 else pd.Series([np.nan])
     fractals = h[h == h.rolling(5, center=True).max()]
 
     def crossed(level):
         return bool(cmp > level and prev <= level)
 
     # VCP (simple): range aur volume dono sikud rahe hon, price high ke paas
-    is_vcp = bool(tr.iloc[-10:].mean() < 0.7 * tr.iloc[-50:].mean()
+    is_vcp = bool(n_days >= 50 and pd.notna(ma50)
+                  and tr.iloc[-10:].mean() < 0.7 * tr.iloc[-50:].mean()
                   and v.iloc[-10:].mean() < v.iloc[-50:].mean()
                   and cmp > ma50 and below <= 15)
     # 3-Day Tight (last 3 closes 1.5% range ke andar)
@@ -157,17 +175,23 @@ def analyse(sym, hist, nifty):
     if nifty is not None:
         line = (naive(c) / nifty.reindex(naive(c).index).ffill()).iloc[-252:]
         # RS line naye high par, price abhi 52W high ke neeche
-        rs_high = bool(line.iloc[-1] >= line.max() and cmp < high_52w
-                       and cmp <= h.iloc[-253:-1].max())
+        rs_high = bool(line.iloc[-1] >= line.max() and cmp < high_52w and cmp <= prev_ath)
+
+    def ma_sym(m):
+        if pd.isna(m):
+            return "—"
+        return "✅" if cmp > m else "❌"
 
     return {
         "Symbol": sym,
+        "is_ipo": is_ipo,
+        "is_ipo_bo": is_ipo_bo,
         "is_vcp": is_vcp,
         "is_tight3": is_tight3,
         "is_inside_bar": is_inside_bar,
         "is_nr7": is_nr7,
         "is_rs_line_high": rs_high,
-        **{f"dma{n}": bool(cmp > c.iloc[-n:].mean()) for n in (20, 50, 100, 200)},
+        **{f"dma{n}": bool(n_days >= n and cmp > c.iloc[-n:].mean()) for n in (20, 50, 100, 200)},
         "advance": bool(cmp > prev),
         "decline": bool(cmp < prev),
         "new_high": bool(h.iloc[-1] >= high_52w),
@@ -175,28 +199,29 @@ def analyse(sym, hist, nifty):
         "Price (₹)": round(cmp, 2),
         "1D (%)": round(pct(cmp, prev), 2),
         "pct_below_52w": round(below, 2),
-        "is_fresh_bo": bool(cmp > h.iloc[-253:-1].max()),
+        "is_fresh_bo": is_fresh_bo,
         "Daily Vol": round(vol / avg_vol, 2) if avg_vol > 0 else 0.0,
         "Weekly Vol": weekly_vol_ratio,
         "Turnover (Cr)": round(float((c * v).iloc[-20:].mean()) / 1e7, 2),
-        "1M (%)": round(pct(cmp, float(c.iloc[-22])), 2),
-        "From 50MA (%)": round(pct(cmp, ma50), 2),
+        "1M (%)": round(pct(cmp, float(c.iloc[max(-n_days, -22)])), 2),
+        "From 50MA (%)": round(pct(cmp, ma50), 2) if pd.notna(ma50) else 0.0,
         "ATR (%)": round(float(tr.rolling(14).mean().iloc[-1]) / cmp * 100, 2),
         "Raw_RS": raw_rs(-1),
-        "Raw_RS_Old": raw_rs(-22),
-        "MA (21/50/200)": " ".join("✅" if cmp > m else "❌" for m in (ema21, ma50, ma200)),
+        "Raw_RS_Old": raw_rs(-22) if n_days >= 22 else raw_rs(-1),
+        "MA (21/50/200)": " ".join(ma_sym(m) for m in (ema21, ma50, ma200)),
         "above_21": bool(cmp > ema21),
-        "is_stage2": bool(cmp > ma50 > ma200 and ma200 >= ma200_series.iloc[-21] and below <= 25),
+        "is_stage2": bool(n_days >= 221 and pd.notna(ma50) and pd.notna(ma200)
+                          and cmp > ma50 > ma200 and ma200 >= ma200_series.iloc[-21] and below <= 25),
         "is_pocket_pivot": bool(cmp > prev and max_down > 0 and vol > max_down),
         "EMA21": round(ema21, 2),
-        "MA50": round(ma50, 2),
-        "MA200": round(ma200, 2),
-        "d_rsi": round(float(d_rsi.iloc[-1]), 1),
-        "w_rsi": round(float(w_rsi.iloc[-1]), 1),
-        "d_rsi_above_ma": bool(d_rsi.iloc[-1] > d_rsi.rolling(14).mean().iloc[-1]),
+        "MA50": round(ma50, 2) if pd.notna(ma50) else 0.0,
+        "MA200": round(ma200, 2) if pd.notna(ma200) else 0.0,
+        "d_rsi": round(float(d_rsi.iloc[-1]), 1) if pd.notna(d_rsi.iloc[-1]) else 50.0,
+        "w_rsi": round(float(w_rsi.iloc[-1]), 1) if pd.notna(w_rsi.iloc[-1]) else 50.0,
+        "d_rsi_above_ma": bool(pd.notna(d_rsi.iloc[-1]) and d_rsi.iloc[-1] > d_rsi.rolling(14).mean().iloc[-1]),
         "Gap (%)": round(pct(float(o.iloc[-1]), prev), 2),
         "is_ema_cross_10_20": bool(ema10.iloc[-1] > ema20.iloc[-1] and ema10.iloc[-2] <= ema20.iloc[-2]),
-        "is_darvas_bo": crossed(h.iloc[-21:-1].max()),  # simple 20-day box
+        "is_darvas_bo": crossed(h.iloc[-21:-1].max()) if n_days >= 21 else False,
         "is_fractal_bo": bool(len(fractals)) and crossed(fractals.iloc[-1]),
         "is_dpivot_cross": crossed((h.iloc[-2] + l.iloc[-2] + prev) / 3),
     }
@@ -249,7 +274,7 @@ def main():
             try:
                 hist = data[ticker] if isinstance(data.columns, pd.MultiIndex) else data
                 hist = hist.dropna()
-                if len(hist) >= 220:
+                if len(hist) >= 20:
                     rows.append(analyse(ticker[:-3], hist, nifty))
                     day = hist.index[-1].date()
                     last_day = day if last_day is None else max(last_day, day)
