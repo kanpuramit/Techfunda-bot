@@ -755,6 +755,57 @@ def render_stock_detail(sym):
                 """, unsafe_allow_html=True)
 
 
+def get_fii_dii():
+    """NSE ka latest din ka FII/DII cash data (₹ Cr). Fail hone par None."""
+    for host in ("https://www.nseindia.com", "https://www.nseindia.in"):
+        try:
+            web = requests.Session()
+            web.headers.update({"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
+                                "Accept": "application/json,text/html", "Referer": host + "/reports/fii-dii"})
+            web.get(host + "/reports/fii-dii", timeout=15)
+            r = web.get(host + "/api/fiidiiTradeReact", timeout=15)
+            r.raise_for_status()
+            row = {}
+            for item in r.json():
+                who = "FII" if item["category"].upper().startswith(("FII", "FPI")) else "DII"
+                row["date"] = datetime.strptime(item["date"], "%d-%b-%Y").strftime("%Y-%m-%d")
+                for key, col in (("buyValue", "Buy"), ("sellValue", "Sell"), ("netValue", "Net")):
+                    row[f"{who} {col}"] = float(str(item[key]).replace(",", ""))
+            if "FII Net" in row and "DII Net" in row:
+                return row
+        except Exception as e:
+            print(f"FII/DII ({host}): {e}")
+    return None
+
+
+@st.cache_data(ttl=1800)
+def fetch_fii_dii_live():
+    return get_fii_dii()
+
+
+def render_institutional():
+    st.subheader("🏦 FII / DII Activity (Cash, ₹ Cr)")
+    rows = {r["date"]: r for r in (load_latest_scan() or {}).get("fii_dii", [])}
+    live = fetch_fii_dii_live()
+    if live:
+        rows[live["date"]] = live
+    if not rows:
+        st.info("FII/DII data nahi mila. NSE cloud server ko block kar sakta hai.")
+        st.markdown("[NSE par dekhein ↗](https://www.nseindia.com/reports/fii-dii)")
+        return
+    df = pd.DataFrame([rows[d] for d in sorted(rows, reverse=True)])
+    last = df.iloc[0]
+    st.caption(f"Latest: {pd.to_datetime(last['date']):%d %b %Y} (provisional)")
+    for col, who in zip(st.columns(2), ("FII", "DII")):
+        net = last[f"{who} Net"]
+        color = "#22c55e" if net >= 0 else "#ef4444"
+        col.markdown(f"**{who}**  \n<span style='color:{color};font-size:22px;font-weight:700'>{net:+,.0f}</span>"
+                     f"  \nBuy {last[f'{who} Buy']:,.0f}  \nSell {last[f'{who} Sell']:,.0f}",
+                     unsafe_allow_html=True)
+    table = df[["date", "FII Net", "DII Net", "FII Buy", "FII Sell", "DII Buy", "DII Sell"]].rename(columns={"date": "Date"})
+    st.dataframe(table, use_container_width=True, hide_index=True)
+
+
 def render_deals():
     st.button("⬅️ Back to Sectors", on_click=lambda: st.session_state.update(show_deals=False))
     st.subheader("🤝 Bulk / Block Deals")
@@ -821,7 +872,7 @@ def render_breadth():
     st.markdown(f"Advance **{b['advance']}** • Decline **{b['decline']}** • "
                 f"52W High **{b['new_high']}** • 52W Low **{b['new_low']}**")
 
-    hist = pd.DataFrame(payload.get("history", []))
+    hist = pd.DataFrame(payload.get("history", [])).tail(22)  # 1 mahina (trading days)
     if len(hist) > 1:
         st.subheader("📈 Breadth History")
         days = pd.to_datetime(hist["date"]).dt.strftime("%d %b")
@@ -1180,6 +1231,12 @@ if t2.button("🧭 Sectors", use_container_width=True,
     st.session_state.selected_stock = None
     st.session_state.show_deals = False
     st.rerun()
+if st.button("🏦 Institutional Data", use_container_width=True,
+             type="primary" if st.session_state.mode == "Institutional" else "secondary"):
+    st.session_state.mode = "Institutional"
+    st.session_state.selected_stock = None
+    st.session_state.show_deals = False
+    st.rerun()
 if st.session_state.mode == "Stocks" and not st.session_state.selected_stock and not st.session_state.show_deals:
     if t3.button("✖️ Hide" if st.session_state.show_filters else "⚙️ Filters", use_container_width=True):
         st.session_state.show_filters = not st.session_state.show_filters
@@ -1191,5 +1248,7 @@ elif st.session_state.show_deals:
     render_deals()
 elif st.session_state.mode == "Sectors":
     render_sectors()
+elif st.session_state.mode == "Institutional":
+    render_institutional()
 else:
     render_scanner(load_latest_scan())

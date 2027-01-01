@@ -109,6 +109,42 @@ def get_market_caps(symbols):
     return caps
 
 
+def get_fii_dii():
+    """NSE ka latest din ka FII/DII cash data (₹ Cr). Fail hone par None."""
+    for host in ("https://www.nseindia.com", "https://www.nseindia.in"):
+        try:
+            web = requests.Session()
+            web.headers.update({"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
+                                "Accept": "application/json,text/html", "Referer": host + "/reports/fii-dii"})
+            web.get(host + "/reports/fii-dii", timeout=15)
+            r = web.get(host + "/api/fiidiiTradeReact", timeout=15)
+            r.raise_for_status()
+            row = {}
+            for item in r.json():
+                who = "FII" if item["category"].upper().startswith(("FII", "FPI")) else "DII"
+                row["date"] = datetime.strptime(item["date"], "%d-%b-%Y").strftime("%Y-%m-%d")
+                for key, col in (("buyValue", "Buy"), ("sellValue", "Sell"), ("netValue", "Net")):
+                    row[f"{who} {col}"] = float(str(item[key]).replace(",", ""))
+            if "FII Net" in row and "DII Net" in row:
+                return row
+        except Exception as e:
+            print(f"FII/DII nahi mila ({host}): {e}")
+    return None
+
+
+def fii_dii_history():
+    """Purani latest_scan.json ki history me aaj ka data jodta hai."""
+    try:
+        with open("latest_scan.json", encoding="utf-8") as f:
+            rows = {r["date"]: r for r in json.load(f).get("fii_dii", [])}
+    except (OSError, ValueError):
+        rows = {}
+    row = get_fii_dii()
+    if row:
+        rows[row["date"]] = row
+    return [rows[d] for d in sorted(rows)[-90:]]
+
+
 def update_history(day, breadth, signals):
     try:
         with open("history.json", encoding="utf-8") as f:
@@ -331,6 +367,7 @@ def main():
     scan_time = datetime.now(IST).strftime("%d %b %Y, %I:%M %p IST")
     payload = {"updated_at": scan_time, "total_scanned": len(df), "breadth": breadth,
                "deals": get_deals(),
+               "fii_dii": fii_dii_history(),
                "history": [{"date": d, **x["breadth"]} for d, x in history.items()],
                "stocks": json.loads(save.to_json(orient="records"))}
     with open("latest_scan.json", "w", encoding="utf-8") as f:
