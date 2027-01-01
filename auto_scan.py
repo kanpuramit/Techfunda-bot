@@ -205,6 +205,41 @@ def get_sectors(symbols):
     return sectors
 
 
+def multiyear_age(high, close):
+    """2 saal+ purana high pichle 5 din me toota ho to uski umar (saal), warna None."""
+    if len(high) <= 504:
+        return None
+    old = high.iloc[:-5]
+    top_pos = int(old.values.argmax())
+    age = len(high) - 1 - top_pos
+    if age >= 504 and close.iloc[-1] > old.iloc[top_pos]:
+        return round(age / 252, 1)
+    return None
+
+
+def get_multiyear_breakouts(symbols):
+    """Sirf 2Y high wale stocks ka 15 saal ka data mangwata hai."""
+    found = {}
+    for i in range(0, len(symbols), 100):
+        batch = [f"{s}.NS" for s in symbols[i:i + 100]]
+        try:
+            data = yf.download(batch, period="15y", interval="1d", group_by="ticker",
+                               threads=True, progress=False)
+        except Exception as e:
+            print(f"Multiyear data nahi mila: {e}")
+            continue
+        for ticker in batch:
+            try:
+                hist = (data[ticker] if isinstance(data.columns, pd.MultiIndex) else data).dropna(subset=["High", "Close"])
+                age = multiyear_age(hist["High"], hist["Close"])
+                if age:
+                    found[ticker[:-3]] = age
+            except KeyError:
+                continue
+    print(f"Multiyear breakout: {len(found)} (check kiye {len(symbols)})")
+    return found
+
+
 def update_history(day, breadth, signals):
     try:
         with open("history.json", encoding="utf-8") as f:
@@ -323,6 +358,7 @@ def analyse(sym, hist, nifty):
         "1M (%)": round(pct(cmp, float(c.iloc[max(-n_days, -22)])), 2),
         "From 50MA (%)": round(pct(cmp, ma50), 2) if pd.notna(ma50) else 0.0,
         "ATR (%)": round(float(tr.rolling(14).mean().iloc[-1]) / cmp * 100, 2),
+        "Near_2Y_High": bool(n_days > 5 and c.iloc[-1] >= h.iloc[:-5].max()),
         "Raw_RS": raw_rs(-1),
         "Raw_RS_Old": raw_rs(-22) if n_days >= 22 else raw_rs(-1),
         "MA (21/50/200)": " ".join(ma_sym(m) for m in (ema21, ma50, ma200)),
@@ -416,6 +452,10 @@ def main():
     weekly_delivery = get_weekly_delivery(last_day, num_days=5)
     df["Weekly Deliv %"] = df["Symbol"].map(weekly_delivery)
     df["Mcap (Cr)"] = df["Symbol"].map(get_market_caps(df["Symbol"].tolist()))
+    multi = get_multiyear_breakouts(df.loc[df["Near_2Y_High"], "Symbol"].tolist())
+    df["is_multiyear_bo"] = df["Symbol"].isin(multi)
+    df["Old High (Yrs)"] = df["Symbol"].map(multi)
+    df = df.drop(columns=["Near_2Y_High"])
     df["Sector"] = df["Symbol"].map(get_sectors(df["Symbol"].tolist()))
     base = df[(df["pct_below_52w"] <= 25) & (df["Daily Vol"] >= 1)
               & (df["RS (100)"] >= 60) & (df["Turnover (Cr)"] >= 5)]
