@@ -291,7 +291,7 @@ def send_telegram_alert(df_top, total_scanned, scan_time):
              f"Scanned: `{total_scanned}` stocks | Passed: `{len(df_top)}`\n"]
     bo_df = df_top[df_top["is_fresh_bo"]].head(15)
     if bo_df.empty:
-        lines.append("Aaj koi fresh 52W breakout match nahi hua.")
+        lines.append("No fresh 52W breakout matched today.")
     else:
         lines.append("🔥 *Top 52W Breakouts:*")
         for _, r in bo_df.iterrows():

@@ -232,7 +232,7 @@ def download_index_day(day):
         return None
 
 
-@st.cache_data(ttl=21600, show_spinner="NSE index data load ho raha hai (pehli baar thoda time lagega)...")
+@st.cache_data(ttl=21600, show_spinner="Loading NSE index data (the first time takes a little longer)...")
 def load_nse_index_history():
     today = datetime.now(timezone(timedelta(hours=5, minutes=30))).date()
     days = [today - timedelta(days=i) for i in range(400)]
@@ -240,7 +240,7 @@ def load_nse_index_history():
     with ThreadPoolExecutor(max_workers=8) as pool:
         frames = [f for f in pool.map(download_index_day, days) if f is not None]
     if not frames:
-        raise ValueError("NSE index data nahi mila")  # khali result cache nahi hoga
+        raise ValueError("NSE index data not available")  # khali result cache nahi hoga
     return pd.concat(frames, ignore_index=True)
 
 
@@ -284,7 +284,7 @@ FLAGS = {
     "only_dpivot": ("Crossed D-Pivot", "is_dpivot_cross"),
     "only_ema_cross": ("10/20 EMA Cross", "is_ema_cross_10_20"),
     "only_d_rsi_ma": ("Daily RSI > MA", "d_rsi_above_ma"),
-    "only_new": ("Aaj Naye", "is_new"),
+    "only_new": ("New Today", "is_new"),
     "only_vcp": ("VCP (Tight Range)", "is_vcp"),
     "only_tight3": ("3-Day Tight", "is_tight3"),
     "only_inside_bar": ("Inside Bar", "is_inside_bar"),
@@ -321,13 +321,16 @@ export default function ({ data, setStateValue }) {
 def save_filters():
     data = {k: st.session_state[k] for k in DEFAULTS}
     st.session_state.saved_json = json.dumps(data)
-    st.toast("✅ Filter permanently save ho gaya (reset karne par hi hatega)")
+    st.toast("✅ Filters saved (they stay until you reset them)")
+
+
+KEEP_ON_RESET = ("min_mcap", "max_mcap")  # market cap sirf user khud badle
 
 
 def reset_filters():
-    st.session_state.update(DEFAULTS)
-    st.session_state.saved_json = "{}"
-    st.toast("🔄 Filters reset ho gaye")
+    st.session_state.update({k: v for k, v in DEFAULTS.items() if k not in KEEP_ON_RESET})
+    st.session_state.saved_json = json.dumps({k: st.session_state[k] for k in KEEP_ON_RESET})
+    st.toast("🔄 Filters reset")
 
 
 def sync_saved_filters():
@@ -634,10 +637,10 @@ def draw_chart(df, mas, bars):
 
 def render_stock_detail(sym):
     st.button("⬅️ Back to Scanner", on_click=open_stock, args=(None,))
-    with st.spinner(f"{sym} chart load ho raha hai..."):
+    with st.spinner(f"{sym} chart is loading..."):
         daily, weekly = fetch_chart(sym, "1d"), fetch_chart(sym, "1wk")
     if daily.empty:
-        st.error(f"**{sym}** ka data nahi mila. Thodi der baad try karein.")
+        st.error(f"**{sym}**: data not available. Please try again later.")
         return
 
     inv_idx = {v: k for k, v in ALL_INDICES.items()}
@@ -698,7 +701,7 @@ def render_stock_detail(sym):
 
     df = daily if tf == "Day" else weekly if tf == "Week" else fetch_chart(sym, "1mo")
     if df.empty:
-        st.warning("Is timeframe ka data nahi mila.")
+        st.warning("No data for this timeframe.")
         return
     per_year = {"Day": 252, "Week": 52, "Month": 12}[tf]
     bars = min(len(df), {"6M": per_year // 2, "1Y": per_year, "2Y": per_year * 2, "All": len(df)}[rng])
@@ -719,7 +722,7 @@ def render_stock_detail(sym):
             qty = int(risk_amt // risk_per_share)
             st.success(f"Qty: **{qty}** • Position: **₹{qty * entry:,.0f}** • Max Risk: **₹{qty * risk_per_share:,.0f}**")
         else:
-            st.warning("Stop Loss, Entry se neeche rakhein.")
+            st.warning("Stop Loss must be below Entry.")
 
     # On-demand Fundamental Snapshot Button (prevents slowing down chart load or crashing)
     if not is_index:
@@ -730,10 +733,10 @@ def render_stock_detail(sym):
             st.rerun()
 
         if st.session_state.show_fund_for == sym:
-            with st.spinner(f"{sym} ka fundamental data load ho raha hai..."):
+            with st.spinner(f"{sym}: loading fundamental data..."):
                 fdata = fetch_fundamentals(sym)
             if not fdata:
-                st.warning("Is stock ka fundamental data abhi Yahoo Finance par available nahi hai.")
+                st.warning("Fundamental data for this stock is not available on Yahoo Finance right now.")
             else:
                 st.markdown(f"""
                 <div class="sm-card" style="margin-top:6px;">
@@ -828,25 +831,33 @@ def render_institutional():
     st.subheader("🏦 FII / DII Activity (Cash, ₹ Cr)")
     past = load_fii_dii_file()
     if past.empty:
-        st.warning("`fii_dii_history.csv` nahi mili. Ise app.py ke saath GitHub par daalein.")
+        st.warning("`fii_dii_history.csv` not found. Upload it to GitHub next to app.py.")
     rows = {r["Period"]: {**r, "date": r["Period"]} for r in past[past["Level"] == "D"].to_dict("records")}
     rows.update({r["date"]: r for r in (load_latest_scan() or {}).get("fii_dii", [])})
     live = fetch_fii_dii_live()
     if live:
         rows[live["date"]] = live
     if not rows:
-        st.info("FII/DII data nahi mila. NSE cloud server ko block kar sakta hai.")
-        st.markdown("[NSE par dekhein ↗](https://www.nseindia.com/reports/fii-dii)")
+        st.info("FII/DII data not available. NSE may be blocking the cloud server.")
         return
     df = pd.DataFrame([rows[d] for d in sorted(rows, reverse=True)])
     last = df.iloc[0]
     st.markdown(latest_day_card(last), unsafe_allow_html=True)
+    lines = []
+    for who, name in (("FII", "FIIs (foreign investors)"), ("DII", "DIIs (Indian institutions)")):
+        net = last[f"{who} Net"]
+        word = "bought" if net >= 0 else "sold"
+        other = "sold" if net >= 0 else "bought"
+        lines.append(f"- **{name}** {word} ₹{abs(net):,.0f} Cr more than they {other}.")
+    st.markdown("\n".join(lines))
+    st.caption("How to read the table: Buy = value of shares bought, Sell = value of shares sold, "
+               "Net = Buy minus Sell. Green (+) means net buying, red (−) means net selling. "
+               "All figures are in ₹ crore; L means lakh (1L = ₹1,00,000 Cr).")
     view = st.radio("View", ["Daily", "Weekly", "Monthly", "Yearly"], horizontal=True,
                     key="fii_view", label_visibility="collapsed")
     table = group_fii_dii(df, past, view).rename(columns={"DII Net": "Net DII", "FII Net": "Net FII"})
     st.markdown(flow_table(table), unsafe_allow_html=True)
-    st.caption("₹ Cr. L = lakh, yaani 1L = ₹1,00,000 Cr. Hara (+) = Buying, Laal (−) = Selling. "
-               "Purana data: [mcapital.in](https://mcapital.in/fii-dii)")
+    st.caption("Data: [mcapital.in](https://mcapital.in/fii-dii) (history) and NSE (latest day).")
 
 
 def short_cr(v, sign=False):
@@ -905,14 +916,14 @@ def render_deals():
         st.caption(f"Updated: {payload.get('updated_at', '')}")
         st.dataframe(pd.DataFrame(deals), use_container_width=True, hide_index=True)
     else:
-        st.info("Is scan me deals data nahi mila.")
+        st.info("No deals data in this scan.")
 
 
 def render_breadth():
     payload = load_latest_scan() or {}
     b = payload.get("breadth")
     if not b or not b.get("total"):
-        st.info("Market breadth ke liye nayi auto_scan.py se scan dobara chalayein.")
+        st.info("Run the scan again with the new auto_scan.py to see market breadth.")
         return
     total = b["total"]
     pct = {k: v / total * 100 for k, v in b.items() if k != "total"}
@@ -947,7 +958,7 @@ def render_breadth():
         font={"color": gauge_txt},
     )
     st.plotly_chart(gauge, use_container_width=True, config={"staticPlot": True})
-    st.caption(f"Ye is app ka apna indicator hai, scan: {payload.get('updated_at', '')}")
+    st.caption(f"This is the app's own indicator. Scan: {payload.get('updated_at', '')}")
 
     st.subheader("📊 Market Breadth")
     for n in (20, 50, 100, 200):
@@ -955,7 +966,7 @@ def render_breadth():
         share = pct[f"dma{n}"]
         st.markdown(f"""
         <div class="stock-card"><b>{n} DMA</b>
-          <div style="font-size:13px">🟢 Upar <b>{above}</b> ({share:.0f}%) • 🔴 Niche/barabar <b>{total - above}</b> ({100 - share:.0f}%)</div>
+          <div style="font-size:13px">🟢 Above <b>{above}</b> ({share:.0f}%) • 🔴 Below/equal <b>{total - above}</b> ({100 - share:.0f}%)</div>
           <div style="background:#fecaca;border-radius:6px;height:9px">
             <div style="width:{share:.1f}%;background:#4ade80;border-radius:6px;height:9px"></div></div>
         </div>""", unsafe_allow_html=True)
@@ -978,7 +989,7 @@ def render_breadth():
         fig.update_yaxes(tickfont=dict(color=clr), ticksuffix="%", fixedrange=True,
                          gridcolor="rgba(148,163,184,0.25)")
         st.plotly_chart(fig, use_container_width=True, theme=None, config={"staticPlot": True})
-        st.caption("Kitne % stocks apne 50 / 200 DMA ke upar hain. Line upar = market me zyada stocks majboot.")
+        st.caption("Percentage of stocks above their 50 / 200 DMA. A higher line means more stocks are strong.")
 
     st.subheader("🤝 Bulk / Block Deals")
     if st.button("📄 View Bulk / Block Deals →", use_container_width=True):
@@ -994,8 +1005,8 @@ def render_sectors():
         load_nse_index_history.clear()
 
     # 1. Broad Market Indices (ABOVE Sectors)
-    st.markdown("### 🏛️ Market Indices (Chart ke liye row select karein)")
-    with st.spinner("Market indices load ho rahe hain..."):
+    st.markdown("### 🏛️ Market Indices (select a row to see its chart)")
+    with st.spinner("Loading market indices..."):
         idx_df = fetch_index_table(BROAD_INDICES)
     if not idx_df.empty:
         idx_event = st.dataframe(
@@ -1012,11 +1023,11 @@ def render_sectors():
             open_stock(BROAD_INDICES[chosen])
             st.rerun()
     else:
-        st.warning("Market indices data nahi mila.")
+        st.warning("Market indices data not available.")
 
-    with st.expander("📚 Baaki saare NSE indices"):
+    with st.expander("📚 All other NSE indices"):
         rest = other_indices()
-        if st.checkbox("Dikhayein", key="show_other_idx") and rest:
+        if st.checkbox("Show", key="show_other_idx") and rest:
             rest_df = fetch_index_table(rest)
             event = st.dataframe(rest_df, use_container_width=True, hide_index=True,
                                  on_select="rerun", selection_mode="single-row", key="other_table")
@@ -1025,12 +1036,12 @@ def render_sectors():
                 st.rerun()
 
     # 2. All Sectoral Indices
-    st.markdown("### 📊 All Sector Indices (Chart ke liye row select karein)")
-    with st.spinner("Sector indices analyze ho rahe hain..."):
+    st.markdown("### 📊 All Sector Indices (select a row to see its chart)")
+    with st.spinner("Analyzing sector indices..."):
         sec = fetch_index_table(SECTOR_INDICES)
     if sec.empty:
         fetch_index_table.clear()
-        st.warning("Sector data nahi mila. Refresh karein.")
+        st.warning("Sector data not available. Please refresh.")
         return
 
     top_sec_name = sec.iloc[0]["Sector"].replace("Nifty ", "")
@@ -1084,8 +1095,15 @@ def render_filters():
         save_col.button("💾 Save filters", on_click=save_filters, type="primary", use_container_width=True)
         reset_col.button("🔄 Reset filters", on_click=reset_filters, use_container_width=True)
 
+        with st.container(border=True):
+            st.markdown("#### 💰 Market Cap (₹ Cr)")
+            mc1, mc2 = st.columns(2)
+            mc1.number_input("Minimum", min_value=0.0, step=500.0, format="%.0f", key="min_mcap")
+            mc2.number_input("Maximum", min_value=0.0, step=500.0, format="%.0f", key="max_mcap")
+            st.caption("0 means no limit. Reset does not change these values.")
+
         def set_preset(updates):
-            st.session_state.update(DEFAULTS)
+            st.session_state.update({k: v for k, v in DEFAULTS.items() if k not in KEEP_ON_RESET})
             st.session_state.update(updates)
 
         p1, p2, p3 = st.columns(3)
@@ -1104,9 +1122,6 @@ def render_filters():
         labels = {**{k: v[0] for k, v in FLAGS.items()}, **MA_FLAGS}
         for i, (key, label) in enumerate(labels.items()):
             cols[i % 2].checkbox(label, key=key)
-        mc1, mc2 = st.columns(2)
-        mc1.number_input("Min Market Cap (₹ Cr)", min_value=0.0, step=500.0, key="min_mcap")
-        mc2.number_input("Max Market Cap (₹ Cr, 0 = no limit)", min_value=0.0, step=500.0, key="max_mcap")
         # Sliders: 75% width on left, 25% empty margin on right for safe mobile scrolling
         for label, min_val, max_val, step, key in [
             ("Near 52-week high (Within %)", 1.0, 100.0, 0.5, "near_52w_pct"),
@@ -1152,7 +1167,7 @@ def apply_filters(df):
             if col in df:
                 df = df[df[col].fillna(False).astype(bool)]
             else:
-                st.warning(f"'{label}' ka data scan file me nahi hai. Scan dobara chalayein.")
+                st.warning(f"'{label}' data is not in the scan file. Please run the scan again.")
     if s.only_ema_stack:
         df = df[(df["MA200"] > 0) & (df["MA50"] > 0) & (df["Price (₹)"] > df["EMA21"]) & (df["EMA21"] > df["MA50"]) & (df["MA50"] > df["MA200"])]
     if s.only_above_all_ma:
@@ -1167,7 +1182,7 @@ def apply_filters(df):
                 keep &= mcap <= s.max_mcap
             df = df[keep]
         else:
-            st.warning("Market cap ka data scan file me nahi hai. Scan dobara chalayein.")
+            st.warning("Market cap data is not in the scan file. Please run the scan again.")
     if "Gap (%)" in df and s.min_gap_pct > -10:
         df = df[df["Gap (%)"] >= s.min_gap_pct]
     for col, rng in (("d_rsi", s.d_rsi_range), ("w_rsi", s.w_rsi_range)):
@@ -1178,7 +1193,7 @@ def apply_filters(df):
 
 def render_scanner(payload):
     if not payload or not payload.get("stocks"):
-        st.info("⏳ `latest_scan.json` nahi mili. GitHub Actions me scan workflow chalayein.")
+        st.info("⏳ `latest_scan.json` not found. Run the scan workflow in GitHub Actions.")
         return
     if st.session_state.show_filters:
         render_filters()
@@ -1189,7 +1204,7 @@ def render_scanner(payload):
         when = datetime.strptime(updated, "%d %b %Y, %I:%M %p IST")
         now = datetime.now(timezone(timedelta(hours=5, minutes=30))).replace(tzinfo=None)
         if now - when > timedelta(days=4):
-            st.warning("⚠️ Scan data 4 din se purana hai.")
+            st.warning("⚠️ Scan data is more than 4 days old.")
     except ValueError:
         pass
 
@@ -1213,7 +1228,7 @@ def render_scanner(payload):
     """, unsafe_allow_html=True)
 
     if df.empty:
-        st.warning("Koi stock match nahi hua. Filters thode loose karein.")
+        st.warning("No stocks matched. Try relaxing the filters.")
         return
 
     with st.expander("📋 Copy Tickers for TradingView"):
@@ -1233,7 +1248,7 @@ def render_scanner(payload):
         badges = [("is_ipo_bo", "bo", "🚀 IPO Breakout"), ("is_ipo", "pp", "🆕 IPO"),
                   ("is_fresh_bo", "bo", "🔥 52W Breakout"), ("is_pocket_pivot", "pp", "⚡ Pocket Pivot"),
                   ("is_stage2", "s2", "Stage 2"), ("above_21", "ema", "Above 21 EMA"),
-                  ("is_new", "bo", "🆕 Aaj Naya"), ("is_vcp", "s2", "VCP"),
+                  ("is_new", "bo", "🆕 New Today"), ("is_vcp", "s2", "VCP"),
                   ("is_tight3", "s2", "3D Tight"), ("is_inside_bar", "pp", "Inside Bar"),
                   ("is_nr7", "ema", "NR7"), ("is_rs_line_high", "pp", "RS Line High"),
                   ("is_high_delivery", "ema", "High Delivery")]
@@ -1305,7 +1320,7 @@ nse_master = get_nse_master()
 s1, s2 = st.columns([4.5, 1])
 s1.selectbox("Search Stock", nse_master["LABEL"].tolist(), index=None, key="search_box",
              on_change=open_from_search, label_visibility="collapsed",
-             placeholder="🔎 Ticker ya company name likhein...")
+             placeholder="🔎 Type a ticker or company name...")
 s2.button("Open Chart", type="primary", use_container_width=True, on_click=open_from_search)
 
 t1, t2, t3 = st.columns([1.2, 1.2, 1.3])
@@ -1327,10 +1342,15 @@ if st.button("🏦 Institutional Data", use_container_width=True,
     st.session_state.selected_stock = None
     st.session_state.show_deals = False
     st.rerun()
-if st.session_state.mode == "Stocks" and not st.session_state.selected_stock and not st.session_state.show_deals:
-    if t3.button("✖️ Hide" if st.session_state.show_filters else "⚙️ Filters", use_container_width=True):
-        st.session_state.show_filters = not st.session_state.show_filters
-        st.rerun()
+on_list = (st.session_state.mode == "Stocks" and not st.session_state.selected_stock
+           and not st.session_state.show_deals)
+if t3.button("✖️ Hide" if on_list and st.session_state.show_filters else "⚙️ Filters", use_container_width=True):
+    # Filters stock list par lagte hain, isliye dusre page se pehle wahan jao
+    st.session_state.show_filters = not st.session_state.show_filters if on_list else True
+    st.session_state.mode = "Stocks"
+    st.session_state.selected_stock = None
+    st.session_state.show_deals = False
+    st.rerun()
 
 if st.session_state.selected_stock:
     render_stock_detail(st.session_state.selected_stock)
