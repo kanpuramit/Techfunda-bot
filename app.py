@@ -646,6 +646,12 @@ def render_stock_detail(sym):
     inv_idx = {v: k for k, v in ALL_INDICES.items()}
     is_index = sym in inv_idx or sym.startswith("NSE:")
     display_sym = inv_idx.get(sym, sym.replace("NSE:", "")) if is_index else sym
+    if not is_index:
+        # Chart page par ticker copy karne ke liye
+        st.markdown('<style>[data-testid="stCode"] button, [data-testid="stCodeCopyButton"], '
+                    '[data-testid="stCodeCopyButton"] button {opacity:1 !important; visibility:visible !important}</style>',
+                    unsafe_allow_html=True)
+        st.code(sym, language=None)
     name = nse_master.loc[nse_master["SYMBOL"] == sym, "NAME OF COMPANY"] if not is_index else pd.Series([f"NSE/BSE Index • {display_sym}"])
     cmp = float(daily["Close"].iloc[-1])
     prev = float(daily["Close"].iloc[-2]) if len(daily) > 1 else cmp
@@ -1300,8 +1306,6 @@ def render_scanner(payload):
         if "Weekly Deliv %" not in df.columns:
             df["Weekly Deliv %"] = df["Weekly Delivery %"] if "Weekly Delivery %" in df.columns else "—"
         st.markdown('<div style="height:10px;"></div>', unsafe_allow_html=True)
-        picked_box = st.container()  # chuna hua ticker table ke upar dikhega
-        st.caption("Tick a row to copy its ticker or open its chart.")
         event = st.dataframe(
             df[[c for c in cols if c in df]],
             use_container_width=True,
@@ -1313,12 +1317,9 @@ def render_scanner(payload):
                 "Symbol": st.column_config.TextColumn("Symbol", pinned=True),
             },
         )
-        if event.selection.rows and event.selection.rows[0] < len(df):
-            sym = df.iloc[event.selection.rows[0]]["Symbol"]
-            with picked_box:
-                st.code(sym, language=None)
-                st.button(f"📊 Open {sym} Chart", type="primary", use_container_width=True,
-                          on_click=open_stock, args=(sym,))
+        if event.selection.rows:
+            open_stock(df.iloc[event.selection.rows[0]]["Symbol"])
+            st.rerun()
 
     st.download_button("⬇️ Download CSV", df.to_csv(index=False).encode("utf-8"),
                        "technofunda_pro_scan.csv", "text/csv", use_container_width=True)
