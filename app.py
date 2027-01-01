@@ -646,12 +646,6 @@ def render_stock_detail(sym):
     inv_idx = {v: k for k, v in ALL_INDICES.items()}
     is_index = sym in inv_idx or sym.startswith("NSE:")
     display_sym = inv_idx.get(sym, sym.replace("NSE:", "")) if is_index else sym
-    if not is_index:
-        # Chart page par ticker copy karne ke liye
-        st.markdown('<style>[data-testid="stCode"] button, [data-testid="stCodeCopyButton"], '
-                    '[data-testid="stCodeCopyButton"] button {opacity:1 !important; visibility:visible !important}</style>',
-                    unsafe_allow_html=True)
-        st.code(sym, language=None)
     name = nse_master.loc[nse_master["SYMBOL"] == sym, "NAME OF COMPANY"] if not is_index else pd.Series([f"NSE/BSE Index • {display_sym}"])
     cmp = float(daily["Close"].iloc[-1])
     prev = float(daily["Close"].iloc[-2]) if len(daily) > 1 else cmp
@@ -1237,11 +1231,6 @@ def render_scanner(payload):
         st.warning("No stocks matched. Try relaxing the filters.")
         return
 
-    # Phone par hover nahi hota, isliye copy button hamesha dikhao
-    st.markdown('<style>[data-testid="stCode"] button, [data-testid="stCodeCopyButton"], '
-                '[data-testid="stCodeCopyButton"] button {opacity:1 !important; visibility:visible !important}</style>',
-                unsafe_allow_html=True)
-
     v1, v2 = st.columns(2)
     if v1.button("📊 Table", use_container_width=True,
                  type="primary" if st.session_state.view_mode == "Table" else "secondary"):
@@ -1274,7 +1263,6 @@ def render_scanner(payload):
               <div style="margin-top:6px;font-size:13px">₹{r['Price (₹)']} (<span style="color:{clr}">{r['1D (%)']:+}%</span>)
               • Vol <b>{r['Daily Vol']}x</b> • 52W <b>-{r['pct_below_52w']}%</b></div>
             </div>""", unsafe_allow_html=True)
-            st.code(r["Symbol"], language=None)
             st.button(f"📊 Open {r['Symbol']} Chart", key=f"btn_{r['Symbol']}", use_container_width=True,
                       on_click=open_stock, args=(r["Symbol"],))
         if len(df) > st.session_state.card_limit:
