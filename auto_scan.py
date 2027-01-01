@@ -145,20 +145,47 @@ def fii_dii_history():
     return [rows[d] for d in sorted(rows)[-2000:]]
 
 
+# TradingView industry -> NSE jaisa sector naam
+NSE_SECTOR_GROUPS = {
+    'Chemicals': ['Chemicals: Specialty', 'Chemicals: Major Diversified', 'Chemicals: Agricultural', 'Industrial Specialties'],
+    'Metals & Mining': ['Steel', 'Aluminum', 'Other Metals/Minerals', 'Precious Metals', 'Metal Fabrication'],
+    'Capital Goods': ['Industrial Machinery', 'Electrical Products', 'Trucks/Construction/Farm Machinery', 'Aerospace & Defense', 'Building Products'],
+    'Construction': ['Engineering & Construction'],
+    'Construction Materials': ['Construction Materials'],
+    'Automobile and Auto Components': ['Auto Parts: OEM', 'Motor Vehicles', 'Automotive Aftermarket'],
+    'Healthcare': ['Pharmaceuticals: Major', 'Pharmaceuticals: Generic', 'Pharmaceuticals: Other', 'Biotechnology', 'Medical Specialties', 'Hospital/Nursing Management', 'Medical/Nursing Services', 'Services to the Health Industry', 'Medical Distributors'],
+    'Information Technology': ['Information Technology Services', 'Packaged Software', 'Data Processing Services', 'Internet Software/Services', 'Computer Processing Hardware', 'Computer Communications', 'Computer Peripherals'],
+    'Financial Services': ['Regional Banks', 'Major Banks', 'Savings Banks', 'Finance/Rental/Leasing', 'Investment Banks/Brokers', 'Investment Managers', 'Financial Conglomerates', 'Life/Health Insurance', 'Multi-Line Insurance', 'Specialty Insurance', 'Property/Casualty Insurance', 'Insurance Brokers/Services'],
+    'Fast Moving Consumer Goods': ['Food: Specialty/Candy', 'Food: Meat/Fish/Dairy', 'Food: Major Diversified', 'Agricultural Commodities/Milling', 'Beverages: Alcoholic', 'Beverages: Non-Alcoholic', 'Tobacco', 'Household/Personal Care'],
+    'Consumer Durables': ['Electronics/Appliances', 'Home Furnishings', 'Apparel/Footwear', 'Other Consumer Specialties', 'Homebuilding', 'Recreational Products', 'Tools & Hardware'],
+    'Textiles': ['Textiles'],
+    'Power': ['Electric Utilities', 'Alternative Power Generation'],
+    'Oil, Gas & Consumable Fuels': ['Oil Refining/Marketing', 'Integrated Oil', 'Oil & Gas Production', 'Gas Distributors', 'Coal'],
+    'Realty': ['Real Estate Development', 'Real Estate Investment Trusts'],
+    'Consumer Services': ['Hotels/Resorts/Cruise lines', 'Restaurants', 'Specialty Stores', 'Internet Retail', 'Department Stores', 'Apparel/Footwear Retail', 'Other Consumer Services', 'Food Retail'],
+    'Telecommunication': ['Major Telecommunications', 'Specialty Telecommunications', 'Wireless Telecommunications', 'Telecommunications Equipment'],
+    'Media, Entertainment & Publication': ['Broadcasting', 'Movies/Entertainment', 'Publishing: Books/Magazines', 'Publishing: Newspapers', 'Advertising/Marketing Services', 'Media Conglomerates'],
+    'Forest Materials': ['Pulp & Paper', 'Forest Products'],
+    'Services': ['Air Freight/Couriers', 'Marine Shipping', 'Trucking', 'Railroads', 'Airlines', 'Other Transportation', 'Wholesale Distributors', 'Miscellaneous Commercial Services', 'Commercial Printing/Forms', 'Personnel Services'],
+}
+TV_TO_NSE = {tv: nse for nse, items in NSE_SECTOR_GROUPS.items() for tv in items}
+
+
 def get_tradingview_sectors(symbols):
     """Saare NSE stocks ka sector ek hi request me (TradingView screener, unofficial)."""
-    body = {"columns": ["name", "sector"], "range": [0, 6000], "markets": ["india"],
+    body = {"columns": ["name", "sector", "industry"], "range": [0, 6000], "markets": ["india"],
             "filter": [{"left": "exchange", "operation": "equal", "right": "NSE"}]}
     r = requests.post("https://scanner.tradingview.com/india/scan", json=body,
                       headers={"User-Agent": "Mozilla/5.0"}, timeout=30)
     r.raise_for_status()
-    found = {str(x["d"][0]): x["d"][1] for x in r.json()["data"] if x["d"][1]}
+    found = {str(n): TV_TO_NSE.get(ind) or ind or sec for n, sec, ind in (x["d"] for x in r.json()["data"])
+             if ind or sec}
     # TradingView "&" aur "-" ki jagah "_" likhta hai
     return {s: found[k] for s in symbols for k in [s.replace("&", "_").replace("-", "_")] if k in found}
 
 
 def get_sectors(symbols):
-    """Sector: TradingView se. Wo fail ho to pichla scan aur NSE Total Market list."""
+    """Sector: NSE Total Market list, baaki TradingView se, fail ho to pichla scan."""
     try:
         with open("latest_scan.json", encoding="utf-8") as f:
             sectors = {r["Symbol"]: r["Sector"] for r in json.load(f).get("stocks", []) if r.get("Sector")}
@@ -168,12 +195,12 @@ def get_sectors(symbols):
         sectors.update(get_tradingview_sectors(symbols))
     except Exception as e:
         print(f"TradingView sector nahi mila: {e}")
-        try:
-            nse = nse_csv("https://nsearchives.nseindia.com/content/indices/ind_niftytotalmarket_list.csv")
-            for sym, ind in zip(nse["Symbol"], nse["Industry"]):
-                sectors.setdefault(str(sym).strip(), str(ind).strip())
-        except Exception as e2:
-            print(f"NSE sector list nahi mili: {e2}")
+    try:
+        # NSE ki official list ko sabse upar rakho
+        nse = nse_csv("https://nsearchives.nseindia.com/content/indices/ind_niftytotalmarket_list.csv")
+        sectors.update({str(s).strip(): str(i).strip() for s, i in zip(nse["Symbol"], nse["Industry"])})
+    except Exception as e:
+        print(f"NSE sector list nahi mili: {e}")
     print(f"Sector mila: {sum(s in sectors for s in symbols)}/{len(symbols)}")
     return sectors
 
