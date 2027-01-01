@@ -467,6 +467,7 @@ def fetch_index_table(indices_dict):
     for months in ("1M", "3M", "6M"):
         rank = df[f"{months} (%)"].rank(pct=True)
         df[f"{months} Score"] = np.ceil(rank * 30).astype("Int64")
+    df["Total Score"] = df["1M Score"] + df["3M Score"] + df["6M Score"]
     return df.sort_values("RS (100)", ascending=False).reset_index(drop=True)
 
 
@@ -1190,6 +1191,11 @@ def render_sectors():
                      zeroline=True, zerolinecolor="#94a3b8")
     fig.update_yaxes(tickfont=dict(color=clr, size=12), automargin=True, dtick=1)
     st.plotly_chart(fig, use_container_width=True, theme=None, config={"staticPlot": True})
+
+    order = st.radio("Sort by total score", ["High → Low", "Low → High"], horizontal=True, key="score_order")
+    sec = sec.sort_values(["Total Score", "1M Score"], ascending=order == "Low → High",
+                          na_position="last").reset_index(drop=True)
+    st.caption("Total Score = 1M + 3M + 6M score (best possible 90).")
 
     sec_event = st.dataframe(
         sec,
