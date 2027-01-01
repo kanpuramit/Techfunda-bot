@@ -400,7 +400,10 @@ def analyse(sym, hist, nifty):
         "Near_2Y_High": bool(n_days > 5 and c.iloc[-1] >= h.max() * 0.8),
         "Raw_RS": raw_rs(-1),
         "Raw_RS_Old": raw_rs(-22) if n_days >= 22 else raw_rs(-1),
-        "MA (10/21/50/200)": " ".join(ma_sym(m) for m in (float(ema10.iloc[-1]), ema21, ma50, ma200)),
+        "EMA (10/21/50/200)": " ".join(ma_sym(m) for m in (
+            float(ema10.iloc[-1]), ema21,
+            float(c.ewm(span=50, adjust=False).mean().iloc[-1]) if n_days >= 50 else np.nan,
+            float(c.ewm(span=200, adjust=False).mean().iloc[-1]) if n_days >= 200 else np.nan)),
         "above_21": bool(cmp > ema21),
         "above_10": bool(cmp > ema10.iloc[-1]),
         "EMA10": round(float(ema10.iloc[-1]), 2),
@@ -408,8 +411,8 @@ def analyse(sym, hist, nifty):
                           and cmp > ma50 > ma200 and ma200 >= ma200_series.iloc[-21] and below <= 25),
         "is_pocket_pivot": bool(cmp > prev and max_down > 0 and vol > max_down),
         "EMA21": round(ema21, 2),
-        "MA50": round(ma50, 2) if pd.notna(ma50) else 0.0,
-        "MA200": round(ma200, 2) if pd.notna(ma200) else 0.0,
+        "MA50": round(float(c.ewm(span=50, adjust=False).mean().iloc[-1]), 2) if n_days >= 50 else 0.0,  # EMA 50
+        "MA200": round(float(c.ewm(span=200, adjust=False).mean().iloc[-1]), 2) if n_days >= 200 else 0.0,  # EMA 200
         "d_rsi": round(float(d_rsi.iloc[-1]), 1) if pd.notna(d_rsi.iloc[-1]) else 50.0,
         "w_rsi": round(float(w_rsi.iloc[-1]), 1) if pd.notna(w_rsi.iloc[-1]) else 50.0,
         "d_rsi_above_ma": bool(pd.notna(d_rsi.iloc[-1]) and d_rsi.iloc[-1] > d_rsi.rolling(14).mean().iloc[-1]),

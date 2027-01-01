@@ -304,7 +304,7 @@ FLAGS = {
     "only_rs_line": ("RS Line New High", "is_rs_line_high"),
     "only_delivery": ("Delivery ≥ 50%", "is_high_delivery"),
 }
-MA_FLAGS = {"only_ema_stack": "EMA Stack (Price>10>21>50>200)", "only_above_all_ma": "Above All MAs"}
+MA_FLAGS = {"only_ema_stack": "EMA Stack (Price>10>21>50>200)", "only_above_all_ma": "Above All EMAs"}
 DEFAULTS.update({k: False for k in [*FLAGS, *MA_FLAGS]})
 
 for k, v in DEFAULTS.items():
@@ -1462,11 +1462,13 @@ def render_scanner(payload):
             "1M (%)",
             "From 50MA (%)",
             "ATR (%)",
-            "MA (10/21/50/200)",
+            "EMA (10/21/50/200)",
         ]
         # purani scan file me column ka naam alag hai: naya scan aane tak wahi dikhao
-        if "MA (10/21/50/200)" not in df and "MA (21/50/200)" in df:
-            cols[cols.index("MA (10/21/50/200)")] = "MA (21/50/200)"
+        for old in ("MA (10/21/50/200)", "MA (21/50/200)"):
+            if "EMA (10/21/50/200)" not in df and old in df:
+                cols[cols.index("EMA (10/21/50/200)")] = old
+                break
         # Agar scan JSON me alag naam se hon ya abhi missing hon toh app crash na ho
         if "Weekly Vol" not in df.columns:
             df["Weekly Vol"] = df["Weekly Volume"] if "Weekly Volume" in df.columns else "—"
