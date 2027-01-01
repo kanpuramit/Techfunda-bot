@@ -389,6 +389,10 @@ def analyse(sym, hist, nifty):
         "Daily Vol": round(vol / avg_vol, 2) if avg_vol > 0 else 0.0,
         "Weekly Vol": weekly_vol_ratio,
         "Day Turnover (Cr)": round(float(c.iloc[-1] * v.iloc[-1]) / 1e7, 2),
+        # 1 hafta = 5, 1 mahina = 21 trading days: total, badhne wale din, girne wale din
+        **{f"{kind} {tag} (Cr)": round(float((c * v).where(mask, 0).iloc[-days:].sum()) / 1e7, 2)
+           for tag, days in (("1W", 5), ("1M", 21))
+           for kind, mask in (("TO", c.notna()), ("Up", c.diff() > 0), ("Down", c.diff() < 0))},
         "Turnover (Cr)": round(float((c * v).iloc[-20:].mean()) / 1e7, 2),
         "1M (%)": round(pct(cmp, float(c.iloc[max(-n_days, -22)])), 2),
         "From 50MA (%)": round(pct(cmp, ma50), 2) if pd.notna(ma50) else 0.0,

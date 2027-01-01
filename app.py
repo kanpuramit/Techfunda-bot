@@ -1066,7 +1066,7 @@ def render_breadth():
         days = pd.to_datetime(hist["date"]).dt.strftime("%d %b")
         clr = "#f8fafc" if DARK else "#0f172a"
         fig = go.Figure([go.Scatter(x=days, y=(hist[f"dma{n}"] / hist["total"] * 100).round(1),
-                                    name=f"Above {n} DMA (%)", mode="lines+markers") for n in (50, 200)])
+                                    name=f"Above {n} DMA (%)", mode="lines+markers") for n in (20, 50, 200)])
         fig.update_layout(height=320, font=dict(color=clr), paper_bgcolor="rgba(0,0,0,0)",
                           plot_bgcolor="rgba(0,0,0,0)", hovermode=False,
                           hoverlabel=dict(bgcolor="#1e293b" if DARK else "#ffffff", font_color=clr),
@@ -1076,7 +1076,7 @@ def render_breadth():
         fig.update_yaxes(tickfont=dict(color=clr), ticksuffix="%", fixedrange=True,
                          gridcolor="rgba(148,163,184,0.25)")
         st.plotly_chart(fig, use_container_width=True, theme=None, config={"staticPlot": True})
-        st.caption("Percentage of stocks above their 50 / 200 DMA. A higher line means more stocks are strong.")
+        st.caption("Percentage of stocks above their 20 / 50 / 200 DMA. A higher line means more stocks are strong.")
 
     st.subheader("🤝 Bulk / Block Deals")
     if st.button("📄 View Bulk / Block Deals →", use_container_width=True):
@@ -1092,24 +1092,38 @@ def render_sector_turnover():
     df = df[df["Sector"].fillna("") != ""].copy()
     if df.empty:
         return
-    col = "Day Turnover (Cr)" if "Day Turnover (Cr)" in df else "Turnover (Cr)"
-    period = "latest day" if col == "Day Turnover (Cr)" else "20-day average"
-    df["up"] = df[col].where(df["1D (%)"] > 0, 0)
-    df["down"] = df[col].where(df["1D (%)"] < 0, 0)
+    st.subheader("💹 Turnover A/D Heatmap")
+    choice = st.radio("Period", ["1 Day", "1 Week", "1 Month"], horizontal=True,
+                      key="heat_period", label_visibility="collapsed")
+    if choice == "1 Day":
+        col = "Day Turnover (Cr)" if "Day Turnover (Cr)" in df else "Turnover (Cr)"
+        period = "latest day" if col == "Day Turnover (Cr)" else "20-day average"
+        df["up"] = df[col].where(df["1D (%)"] > 0, 0)
+        df["down"] = df[col].where(df["1D (%)"] < 0, 0)
+    else:
+        tag, period = ("1W", "last 5 trading days") if choice == "1 Week" else ("1M", "last 21 trading days")
+        col = f"TO {tag} (Cr)"
+        if col not in df:
+            st.info("Run the scan again with the new auto_scan.py to see this period.")
+            return
+        df["up"], df["down"] = df[f"Up {tag} (Cr)"], df[f"Down {tag} (Cr)"]
     g = df.groupby("Sector")[[col, "up", "down"]].sum()
     g = g[g[col] > 0].sort_values(col, ascending=False)
     g["ad"] = ((g["up"] - g["down"]) / g[col] * 100).round(0)
 
-    st.subheader("💹 Turnover A/D Heatmap")
-    fig = go.Figure(go.Treemap(
-        labels=list(g.index), parents=[""] * len(g), values=g[col],
-        text=[f"{v:+.0f}%" for v in g["ad"]], textinfo="label+text",
-        marker=dict(colors=g["ad"], colorscale=[[0, "#b91c1c"], [0.5, "#64748b"], [1, "#15803d"]],
-                    cmin=-100, cmax=100),
-        textfont=dict(color="#ffffff")))
-    fig.update_layout(height=430, margin=dict(l=0, r=0, t=0, b=0), paper_bgcolor="rgba(0,0,0,0)")
-    st.plotly_chart(fig, use_container_width=True, theme=None, config={"staticPlot": True})
-    st.caption(f"Box size = turnover ({period}). Green = more money in rising stocks, red = more in falling stocks.")
+    tiles = []
+    for name, r in g.iterrows():
+        # A/D -100 = laal, 0 = grey, +100 = hara
+        end = (21, 128, 61) if r["ad"] >= 0 else (185, 28, 28)
+        w = min(abs(r["ad"]) / 100, 1)
+        rgb = ",".join(str(round(m + (e - m) * w)) for m, e in zip((100, 116, 139), end))
+        tiles.append(f'<div style="background:rgb({rgb});color:#fff;border-radius:6px;padding:8px">'
+                     f'<div style="font-size:12px;line-height:1.3">{name}</div>'
+                     f'<b style="font-size:17px">{r["ad"]:+.0f}%</b>'
+                     f'<div style="font-size:11px">₹{r[col]:,.0f} Cr</div></div>')
+    st.markdown('<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(105px,1fr));gap:5px">'
+                + "".join(tiles) + "</div>", unsafe_allow_html=True)
+    st.caption(f"Sorted by turnover ({period}), biggest first. Green = more money in rising stocks, red = more in falling stocks.")
 
     st.subheader("🏭 Sector Turnover (₹ Cr)")
     table = pd.DataFrame({"Sector": g.index, "Turnover": g[col].round(0).values, "A/D %": g["ad"].values})
@@ -1164,27 +1178,28 @@ def render_sectors():
         st.warning("Sector data not available. Please refresh.")
         return
 
-    top_sec_name = sec.iloc[0]["Sector"].replace("Nifty ", "")
-    best_1m = f"{sec['1M (%)'].max():+.2f}%"
-    best_1d = f"{sec['1D (%)'].max():+.2f}%"
+    span = st.radio("Period", ["Daily", "Weekly", "Monthly"], index=2, horizontal=True,
+                    key="sector_period", label_visibility="collapsed")
+    ret_col, ret_tag = {"Daily": ("1D (%)", "1D"), "Weekly": ("1W (%)", "1W"), "Monthly": ("1M (%)", "1M")}[span]
+    top_sec_name = sec.loc[sec[ret_col].idxmax(), "Sector"].replace("Nifty ", "")
+    best = f"{sec[ret_col].max():+.2f}%"
     st.markdown(f"""
-    <div style="display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:8px;margin:6px 0 8px 0;">
+    <div style="display:grid;grid-template-columns:1.3fr 1fr;gap:8px;margin:6px 0 8px 0;">
       <div class="metric-card m-blue"><div class="m-label">Top Sector</div><div style="font-size:15px;font-weight:800;color:{m_val_clr};line-height:1.2;">{top_sec_name}</div></div>
-      <div class="metric-card m-green"><div class="m-label">Best 1M</div><div style="font-size:16px;font-weight:800;color:{m_val_clr};line-height:1.2;">{best_1m}</div></div>
-      <div class="metric-card m-yellow"><div class="m-label">Best 1D</div><div style="font-size:16px;font-weight:800;color:{m_val_clr};line-height:1.2;">{best_1d}</div></div>
+      <div class="metric-card m-green"><div class="m-label">Best {ret_tag}</div><div style="font-size:16px;font-weight:800;color:{m_val_clr};line-height:1.2;">{best}</div></div>
     </div>
     """, unsafe_allow_html=True)
 
-    bars = sec.sort_values("1M (%)")  # sabse achha sector sabse upar
+    bars = sec.sort_values(ret_col)  # sabse achha sector sabse upar
     clr = "#f8fafc" if DARK else "#0f172a"
     fig = go.Figure(go.Bar(
-        x=bars["1M (%)"], y=bars["Sector"].str.replace("Nifty ", "", regex=False), orientation="h",
-        text=[f"{v:+.1f}%" for v in bars["1M (%)"]], textposition="outside", cliponaxis=False,
+        x=bars[ret_col], y=bars["Sector"].str.replace("Nifty ", "", regex=False), orientation="h",
+        text=[f"{v:+.1f}%" for v in bars[ret_col]], textposition="outside", cliponaxis=False,
         textfont=dict(color=clr, size=12),
-        marker=dict(color=["#22c55e" if v >= 0 else "#ef4444" for v in bars["1M (%)"]])))
-    low, high = min(bars["1M (%)"].min(), 0), max(bars["1M (%)"].max(), 0)
+        marker=dict(color=["#22c55e" if v >= 0 else "#ef4444" for v in bars[ret_col]])))
+    low, high = min(bars[ret_col].min(), 0), max(bars[ret_col].max(), 0)
     pad = (high - low) * 0.4 or 1
-    fig.update_layout(title=dict(text="Sector 1-Month Performance (%)", font=dict(color=clr)),
+    fig.update_layout(title=dict(text=f"Sector {span} Performance (%)", font=dict(color=clr)),
                       height=26 * len(bars) + 70, font=dict(color=clr),
                       paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
                       margin=dict(l=10, r=10, t=50, b=10))
