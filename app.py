@@ -104,6 +104,16 @@ div[data-testid="stDataFrame"] {{
 div[data-testid="stDataFrame"] canvas {{
   filter: {"invert(0.92) hue-rotate(180deg)" if DARK else "none"};
 }}
+/* Table ki heading row: app jaisa rang aur gehra font. Table canvas hai, isliye upar se 2 layer */
+div[data-testid="stDataFrame"]::before, div[data-testid="stDataFrame"]::after {{
+  content: ""; position: absolute; top: 0; left: 0; right: 0; height: 36px;
+  pointer-events: none; border-radius: 10px 10px 0 0;
+}}
+div[data-testid="stDataFrame"]::before {{ backdrop-filter: contrast(6); -webkit-backdrop-filter: contrast(6); z-index: 2; }}
+div[data-testid="stDataFrame"]::after {{
+  background: {"linear-gradient(90deg,#312e81,#0c4a6e)" if DARK else "linear-gradient(90deg,#c7d2fe,#bae6fd)"};
+  mix-blend-mode: {"screen" if DARK else "multiply"}; z-index: 3;
+}}
 /* Shift the floating dataframe toolbar (eye, download, search, fullscreen) above the table so it never overlaps the header */
 div[data-testid="stDataFrame"] {{
   margin-top: 2.4rem !important;
@@ -1454,6 +1464,9 @@ def render_scanner(payload):
             "ATR (%)",
             "MA (10/21/50/200)",
         ]
+        # purani scan file me column ka naam alag hai: naya scan aane tak wahi dikhao
+        if "MA (10/21/50/200)" not in df and "MA (21/50/200)" in df:
+            cols[cols.index("MA (10/21/50/200)")] = "MA (21/50/200)"
         # Agar scan JSON me alag naam se hon ya abhi missing hon toh app crash na ho
         if "Weekly Vol" not in df.columns:
             df["Weekly Vol"] = df["Weekly Volume"] if "Weekly Volume" in df.columns else "—"
@@ -1461,11 +1474,7 @@ def render_scanner(payload):
             df["Weekly Deliv %"] = df["Weekly Delivery %"] if "Weekly Delivery %" in df.columns else "—"
         st.markdown('<div style="height:10px;"></div>', unsafe_allow_html=True)
         event = st.dataframe(
-            # pehla column (Symbol): light theme me kaala font, dark theme me safed
-            df[[c for c in cols if c in df]].style.set_properties(
-                subset=["Symbol"], **{"background-color": "#1e3a5f" if DARK else "#dbeafe",
-                                      "color": "#f8fafc" if DARK else "#000000", "font-weight": "bold"}
-            ).format(precision=2, na_rep="None"),
+            df[[c for c in cols if c in df]],
             use_container_width=True,
             hide_index=True,
             on_select="rerun",
