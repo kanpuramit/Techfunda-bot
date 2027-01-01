@@ -318,6 +318,7 @@ def analyse(sym, hist, nifty):
         "is_fresh_bo": is_fresh_bo,
         "Daily Vol": round(vol / avg_vol, 2) if avg_vol > 0 else 0.0,
         "Weekly Vol": weekly_vol_ratio,
+        "Day Turnover (Cr)": round(float(c.iloc[-1] * v.iloc[-1]) / 1e7, 2),
         "Turnover (Cr)": round(float((c * v).iloc[-20:].mean()) / 1e7, 2),
         "1M (%)": round(pct(cmp, float(c.iloc[max(-n_days, -22)])), 2),
         "From 50MA (%)": round(pct(cmp, ma50), 2) if pd.notna(ma50) else 0.0,

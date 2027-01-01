@@ -298,6 +298,9 @@ DEFAULTS.update({k: False for k in [*FLAGS, *MA_FLAGS]})
 for k, v in DEFAULTS.items():
     st.session_state[k] = st.session_state.get(k, v)
 st.session_state.setdefault("selected_stock", None)
+st.session_state.setdefault("setups", [None] * 3)
+for k in ("chart_darvas", "chart_pivot"):
+    st.session_state[k] = st.session_state.get(k, False)
 st.session_state.setdefault("show_filters", False)
 st.session_state.setdefault("show_deals", False)
 st.session_state.setdefault("card_limit", 40)
@@ -319,9 +322,55 @@ export default function ({ data, setStateValue }) {
 """
 
 
-def save_filters():
-    data = {k: st.session_state[k] for k in DEFAULTS}
+def persist(changes, replace=False):
+    """Browser me save hone wale JSON ko badalta hai."""
+    try:
+        data = {} if replace else json.loads(st.session_state.get("saved_json") or "{}")
+    except ValueError:
+        data = {}
+    data.update(changes)
+    data["_setups"] = st.session_state.setups
     st.session_state.saved_json = json.dumps(data)
+
+
+def apply_values(values):
+    for k, v in values.items():
+        if k in DEFAULTS:
+            st.session_state[k] = tuple(v) if isinstance(DEFAULTS[k], tuple) else v
+
+
+def save_setup(i):
+    name = st.session_state.get(f"setup_name_{i}", "").strip() or f"Setup {i + 1}"
+    st.session_state.setups[i] = {"name": name, "data": {k: st.session_state[k] for k in DEFAULTS}}
+    persist({})
+    st.toast(f"✅ {name} saved")
+
+
+def load_setup(i):
+    apply_values({**DEFAULTS, **st.session_state.setups[i]["data"]})
+
+
+def delete_setup(i):
+    st.session_state.setups[i] = None
+    persist({})
+
+
+def render_setups():
+    with st.expander("⭐ My Setups (save up to 3)"):
+        for i, setup in enumerate(st.session_state.setups):
+            st.markdown(f"**{i + 1}. {setup['name'] if setup else 'Empty'}**")
+            st.text_input("Name", key=f"setup_name_{i}", placeholder="Setup name", label_visibility="collapsed")
+            st.button("💾 Save current filters here", key=f"setup_save_{i}", use_container_width=True,
+                      on_click=save_setup, args=(i,))
+            if setup:
+                st.button(f"▶️ Apply {setup['name']}", key=f"setup_load_{i}", type="primary",
+                          use_container_width=True, on_click=load_setup, args=(i,))
+                st.button("🗑️ Delete", key=f"setup_del_{i}", use_container_width=True,
+                          on_click=delete_setup, args=(i,))
+
+
+def save_filters():
+    persist({k: st.session_state[k] for k in DEFAULTS}, replace=True)
     st.toast("✅ Filters saved (they stay until you reset them)")
 
 
@@ -330,7 +379,7 @@ KEEP_ON_RESET = ("min_mcap", "max_mcap")  # market cap sirf user khud badle
 
 def reset_filters():
     st.session_state.update({k: v for k, v in DEFAULTS.items() if k not in KEEP_ON_RESET})
-    st.session_state.saved_json = json.dumps({k: st.session_state[k] for k in KEEP_ON_RESET})
+    persist({k: st.session_state[k] for k in KEEP_ON_RESET}, replace=True)
     st.toast("🔄 Filters reset")
 
 
@@ -345,9 +394,10 @@ def sync_saved_filters():
         return
     st.session_state.filters_loaded = True
     try:
-        for k, v in json.loads(result.stored).items():
-            if k in DEFAULTS:
-                st.session_state[k] = tuple(v) if isinstance(DEFAULTS[k], tuple) else v
+        stored = json.loads(result.stored)
+        apply_values(stored)
+        st.session_state.setups = (stored.get("_setups") or [None] * 3)[:3]
+        st.session_state.saved_json = result.stored
     except (ValueError, TypeError, AttributeError):
         pass
 
@@ -591,7 +641,33 @@ window.onresize = () => [price, rsi, rs].forEach(c => c.applyOptions({width: doc
 """
 
 
-def draw_chart(df, mas, bars):
+def darvas_box(df):
+    """Aakhri Darvas box: top 3 bar tak nahi toota, phir bottom 3 bar tak nahi toota."""
+    high, low = df["High"].tolist(), df["Low"].tolist()
+    for t in range(len(high) - 4, 2, -1):
+        if high[t] >= max(high[t - 3:t]) and high[t] >= max(high[t + 1:t + 4]):
+            for b in range(t + 1, len(low) - 3):
+                if low[b] <= min(low[t + 1:b + 1]) and low[b] <= min(low[b + 1:b + 4]):
+                    return high[t], low[b]
+    return None
+
+
+def extra_chart_levels(df, darvas, pivot):
+    levels = []
+    box = darvas_box(df) if darvas else None
+    if box:
+        levels += [{"price": round(float(box[0]), 2), "color": "#f59e0b", "title": "Darvas Top"},
+                   {"price": round(float(box[1]), 2), "color": "#f59e0b", "title": "Darvas Bottom"}]
+    if pivot and len(df) > 1:
+        h, l, c = (float(df[x].iloc[-2]) for x in ("High", "Low", "Close"))
+        p = (h + l + c) / 3
+        for title, price, color in (("Pivot", p, "#8b5cf6"), ("R1", 2 * p - l, "#16a34a"), ("S1", 2 * p - h, "#dc2626"),
+                                    ("R2", p + h - l, "#16a34a"), ("S2", p - h + l, "#dc2626")):
+            levels.append({"price": round(price, 2), "color": color, "title": title})
+    return levels
+
+
+def draw_chart(df, mas, bars, extra_levels=()):
     days = [d.strftime("%Y-%m-%d") for d in df.index]
 
     def series(column):
@@ -610,7 +686,7 @@ def draw_chart(df, mas, bars):
             {"price": round(float(df["High"].tail(252).max()), 2), "color": "#dc2626", "title": "52W High"},
             {"price": round(float(df["High"].iloc[-21:-1].max()), 2), "color": "#2563eb", "title": "20D High"},
             {"price": round(float(df["Low"].iloc[-21:-1].min()), 2), "color": "#64748b", "title": "20D Low"},
-        ],
+        ] + list(extra_levels),
         "rsi": [{"name": "RSI", "color": "#2563eb", "data": series("RSI")},
                 {"name": "Avg", "color": "#f59e0b", "data": series("RSI_MA")}],
         "rs": [{"name": "RS", "color": "#7c3aed", "width": 2, "data": series("RS_LINE")},
@@ -706,7 +782,10 @@ def render_stock_detail(sym):
         return
     per_year = {"Day": 252, "Week": 52, "Month": 12}[tf]
     bars = min(len(df), {"6M": per_year // 2, "1Y": per_year, "2Y": per_year * 2, "All": len(df)}[rng])
-    draw_chart(df, [(col, label + unit, clr) for on, (col, label, clr, _) in zip(shown, mas) if on], bars)
+    t1, t2 = st.columns(2)
+    t1.toggle("Darvas Box", key="chart_darvas")
+    t2.toggle("Pivot Levels", key="chart_pivot")
+    draw_chart(df, [(col, label + unit, clr) for on, (col, label, clr, _) in zip(shown, mas) if on], bars, extra_chart_levels(df, st.session_state.chart_darvas, st.session_state.chart_pivot))
     if not is_index:
         tv_sym = sym.replace("&", "_").replace("-", "_")
         st.caption(f"[Open in TradingView ↗](https://www.tradingview.com/chart/?symbol=NSE%3A{tv_sym})")
@@ -998,8 +1077,41 @@ def render_breadth():
         st.rerun()
 
 
+def render_sector_turnover():
+    payload = load_latest_scan() or {}
+    df = pd.DataFrame(payload.get("stocks", []))
+    if df.empty or "Sector" not in df:
+        return
+    df = df[df["Sector"].fillna("") != ""].copy()
+    if df.empty:
+        return
+    col = "Day Turnover (Cr)" if "Day Turnover (Cr)" in df else "Turnover (Cr)"
+    period = "latest day" if col == "Day Turnover (Cr)" else "20-day average"
+    df["up"] = df[col].where(df["1D (%)"] > 0, 0)
+    df["down"] = df[col].where(df["1D (%)"] < 0, 0)
+    g = df.groupby("Sector")[[col, "up", "down"]].sum()
+    g = g[g[col] > 0].sort_values(col, ascending=False)
+    g["ad"] = ((g["up"] - g["down"]) / g[col] * 100).round(0)
+
+    st.subheader("💹 Turnover A/D Heatmap")
+    fig = go.Figure(go.Treemap(
+        labels=list(g.index), parents=[""] * len(g), values=g[col],
+        text=[f"{v:+.0f}%" for v in g["ad"]], textinfo="label+text",
+        marker=dict(colors=g["ad"], colorscale=[[0, "#b91c1c"], [0.5, "#64748b"], [1, "#15803d"]],
+                    cmin=-100, cmax=100),
+        textfont=dict(color="#ffffff")))
+    fig.update_layout(height=430, margin=dict(l=0, r=0, t=0, b=0), paper_bgcolor="rgba(0,0,0,0)")
+    st.plotly_chart(fig, use_container_width=True, theme=None, config={"staticPlot": True})
+    st.caption(f"Box size = turnover ({period}). Green = more money in rising stocks, red = more in falling stocks.")
+
+    st.subheader("🏭 Sector Turnover (₹ Cr)")
+    table = pd.DataFrame({"Sector": g.index, "Turnover": g[col].round(0).values, "A/D %": g["ad"].values})
+    st.dataframe(table, use_container_width=True, hide_index=True)
+
+
 def render_sectors():
     render_breadth()
+    render_sector_turnover()
     st.subheader("🧭 Indices & Sector Strength")
     if st.button("🔄 Refresh Indices & Sectors", type="primary"):
         fetch_index_table.clear()
@@ -1102,6 +1214,8 @@ def render_filters():
             mc1.number_input("Minimum", min_value=0.0, step=500.0, format="%.0f", key="min_mcap")
             mc2.number_input("Maximum", min_value=0.0, step=500.0, format="%.0f", key="max_mcap")
             st.caption("0 means no limit. Reset does not change these values.")
+
+        render_setups()
 
         def set_preset(updates):
             st.session_state.update({k: v for k, v in DEFAULTS.items() if k not in KEEP_ON_RESET})
