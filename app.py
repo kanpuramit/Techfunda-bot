@@ -1131,8 +1131,6 @@ def render_sector_turnover():
 
 
 def render_sectors():
-    render_breadth()
-    render_sector_turnover()
     st.subheader("🧭 Indices & Sector Strength")
     if st.button("🔄 Refresh Indices & Sectors", type="primary"):
         fetch_index_table.clear()
@@ -1178,9 +1176,13 @@ def render_sectors():
         st.warning("Sector data not available. Please refresh.")
         return
 
-    span = st.radio("Period", ["Daily", "Weekly", "Monthly"], index=2, horizontal=True,
+    span = st.radio("Period", ["Daily", "Weekly", "Monthly", "3 Month", "6 Month"], index=2, horizontal=True,
                     key="sector_period", label_visibility="collapsed")
-    ret_col, ret_tag = {"Daily": ("1D (%)", "1D"), "Weekly": ("1W (%)", "1W"), "Monthly": ("1M (%)", "1M")}[span]
+    ret_col, ret_tag = {"Daily": ("1D (%)", "1D"), "Weekly": ("1W (%)", "1W"), "Monthly": ("1M (%)", "1M"),
+                        "3 Month": ("3M (%)", "3M"), "6 Month": ("6M (%)", "6M")}[span]
+    if sec[ret_col].isna().all():
+        st.info(f"{span} data is not available.")
+        return
     top_sec_name = sec.loc[sec[ret_col].idxmax(), "Sector"].replace("Nifty ", "")
     best = f"{sec[ret_col].max():+.2f}%"
     st.markdown(f"""
@@ -1190,7 +1192,7 @@ def render_sectors():
     </div>
     """, unsafe_allow_html=True)
 
-    bars = sec.sort_values(ret_col)  # sabse achha sector sabse upar
+    bars = sec.dropna(subset=[ret_col]).sort_values(ret_col)  # sabse achha sector sabse upar
     clr = "#f8fafc" if DARK else "#0f172a"
     fig = go.Figure(go.Bar(
         x=bars[ret_col], y=bars["Sector"].str.replace("Nifty ", "", regex=False), orientation="h",
@@ -1492,7 +1494,14 @@ if t2.button("🧭 Sectors", use_container_width=True,
     st.session_state.selected_stock = None
     st.session_state.show_deals = False
     st.rerun()
-if st.button("🏦 Institutional Data", use_container_width=True,
+b1, b2 = st.columns(2)
+if b1.button("📊 Market Breadth", use_container_width=True,
+             type="primary" if st.session_state.mode == "Breadth" else "secondary"):
+    st.session_state.mode = "Breadth"
+    st.session_state.selected_stock = None
+    st.session_state.show_deals = False
+    st.rerun()
+if b2.button("🏦 Institutional Data", use_container_width=True,
              type="primary" if st.session_state.mode == "Institutional" else "secondary"):
     st.session_state.mode = "Institutional"
     st.session_state.selected_stock = None
@@ -1512,6 +1521,9 @@ if st.session_state.selected_stock:
     render_stock_detail(st.session_state.selected_stock)
 elif st.session_state.show_deals:
     render_deals()
+elif st.session_state.mode == "Breadth":
+    render_breadth()
+    render_sector_turnover()
 elif st.session_state.mode == "Sectors":
     render_sectors()
 elif st.session_state.mode == "Institutional":
