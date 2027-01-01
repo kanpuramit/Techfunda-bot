@@ -16,11 +16,29 @@ TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID", "").strip()
 
 
 def get_all_nse_symbols():
+    """NSE se list laata hai; block (403) ho to pichle scan ki list use karta hai."""
     url = "https://nsearchives.nseindia.com/content/equities/EQUITY_L.csv"
-    r = requests.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=20)
-    r.raise_for_status()
-    df = pd.read_csv(io.StringIO(r.text))
-    return [s.strip() for s in df["SYMBOL"].dropna().astype(str)]
+    headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36",
+               "Accept": "text/csv,*/*", "Accept-Language": "en-US,en;q=0.9",
+               "Referer": "https://www.nseindia.com/"}
+    for attempt in range(3):
+        try:
+            r = requests.get(url, headers=headers, timeout=20)
+            r.raise_for_status()
+            df = pd.read_csv(io.StringIO(r.text))
+            return [s.strip() for s in df["SYMBOL"].dropna().astype(str)]
+        except Exception as e:
+            print(f"NSE list nahi mili (try {attempt + 1}): {e}")
+            time.sleep(5)
+    try:
+        with open("latest_scan.json", encoding="utf-8") as f:
+            symbols = [x["Symbol"] for x in json.load(f)["stocks"]]
+    except (OSError, ValueError, KeyError):
+        symbols = []
+    if not symbols:
+        raise SystemExit("NSE list nahi mili aur purana latest_scan.json bhi nahi hai.")
+    print(f"Pichle scan ki list use ho rahi hai: {len(symbols)} stocks")
+    return symbols
 
 
 def rsi(s, n=14):
