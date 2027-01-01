@@ -1231,8 +1231,10 @@ def render_scanner(payload):
         st.warning("No stocks matched. Try relaxing the filters.")
         return
 
-    with st.expander("📋 Copy Tickers for TradingView"):
-        st.code(", ".join("NSE:" + s for s in df["Symbol"]), language="text")
+    # Phone par hover nahi hota, isliye copy button hamesha dikhao
+    st.markdown('<style>[data-testid="stCode"] button, [data-testid="stCodeCopyButton"], '
+                '[data-testid="stCodeCopyButton"] button {opacity:1 !important; visibility:visible !important}</style>',
+                unsafe_allow_html=True)
 
     v1, v2 = st.columns(2)
     if v1.button("📊 Table", use_container_width=True,
@@ -1266,6 +1268,7 @@ def render_scanner(payload):
               <div style="margin-top:6px;font-size:13px">₹{r['Price (₹)']} (<span style="color:{clr}">{r['1D (%)']:+}%</span>)
               • Vol <b>{r['Daily Vol']}x</b> • 52W <b>-{r['pct_below_52w']}%</b></div>
             </div>""", unsafe_allow_html=True)
+            st.code(r["Symbol"], language=None)
             st.button(f"📊 Open {r['Symbol']} Chart", key=f"btn_{r['Symbol']}", use_container_width=True,
                       on_click=open_stock, args=(r["Symbol"],))
         if len(df) > st.session_state.card_limit:
@@ -1297,6 +1300,8 @@ def render_scanner(payload):
         if "Weekly Deliv %" not in df.columns:
             df["Weekly Deliv %"] = df["Weekly Delivery %"] if "Weekly Delivery %" in df.columns else "—"
         st.markdown('<div style="height:10px;"></div>', unsafe_allow_html=True)
+        picked_box = st.container()  # chuna hua ticker table ke upar dikhega
+        st.caption("Tick a row to copy its ticker or open its chart.")
         event = st.dataframe(
             df[[c for c in cols if c in df]],
             use_container_width=True,
@@ -1308,9 +1313,12 @@ def render_scanner(payload):
                 "Symbol": st.column_config.TextColumn("Symbol", pinned=True),
             },
         )
-        if event.selection.rows:
-            open_stock(df.iloc[event.selection.rows[0]]["Symbol"])
-            st.rerun()
+        if event.selection.rows and event.selection.rows[0] < len(df):
+            sym = df.iloc[event.selection.rows[0]]["Symbol"]
+            with picked_box:
+                st.code(sym, language=None)
+                st.button(f"📊 Open {sym} Chart", type="primary", use_container_width=True,
+                          on_click=open_stock, args=(sym,))
 
     st.download_button("⬇️ Download CSV", df.to_csv(index=False).encode("utf-8"),
                        "technofunda_pro_scan.csv", "text/csv", use_container_width=True)
