@@ -303,6 +303,7 @@ st.session_state.setdefault("show_deals", False)
 st.session_state.setdefault("card_limit", 40)
 st.session_state.setdefault("mode", "Stocks")
 st.session_state.setdefault("view_mode", "Table")
+st.session_state.sector_pick = st.session_state.get("sector_pick")  # chart se wapas aane par yaad rahe
 
 
 STORE_JS = """
@@ -1213,6 +1214,9 @@ def render_scanner(payload):
     names = dict(zip(nse_master["SYMBOL"], nse_master["NAME OF COMPANY"]))
     df.insert(df.columns.get_loc("Symbol") + 1, "Company", df["Symbol"].map(names).fillna(""))
 
+    if "Sector" in df:
+        sector = df.pop("Sector").fillna("")
+        df.insert(df.columns.get_loc("Company") + 1, "Sector", sector)
     total_scanned = payload.get("total_scanned", len(all_df))
     matches = len(df)
     breakouts = int(df["is_fresh_bo"].sum())
@@ -1241,6 +1245,18 @@ def render_scanner(payload):
         st.session_state.view_mode = "Cards"
         st.rerun()
 
+    counts = df["Sector"][df["Sector"] != ""].value_counts().sort_index() if "Sector" in df else {}
+    if len(counts):
+        if st.session_state.get("sector_pick") not in counts.index:
+            st.session_state.sector_pick = None
+        picked = st.selectbox("Sector", list(counts.index), index=None, key="sector_pick",
+                              format_func=lambda n: f"{n} ({counts[n]})",
+                              placeholder="🏭 All sectors", label_visibility="collapsed")
+        if picked:
+            df = df[df["Sector"] == picked]
+    else:
+        st.caption("🏭 Sector list will appear after the next scan.")
+
     if st.session_state.view_mode == "Cards":
         badges = [("is_ipo_bo", "bo", "🚀 IPO Breakout"), ("is_ipo", "pp", "🆕 IPO"),
                   ("is_fresh_bo", "bo", "🔥 52W Breakout"), ("is_pocket_pivot", "pp", "⚡ Pocket Pivot"),
@@ -1258,7 +1274,7 @@ def render_scanner(payload):
             <div class="stock-card">
               <b style="font-size:18px">{r['Symbol']}</b>
               <span class="rs-box" style="float:right">RS {int(r['RS (100)'])} ({int(r['RS Δ']):+d})</span>
-              <div style="font-size:12px;color:{subtext}">{r['Company']}</div>
+              <div style="font-size:12px;color:{subtext}">{r['Company']}{' • ' + r['Sector'] if r.get('Sector') else ''}</div>
               <div>{tags}</div>
               <div style="margin-top:6px;font-size:13px">₹{r['Price (₹)']} (<span style="color:{clr}">{r['1D (%)']:+}%</span>)
               • Vol <b>{r['Daily Vol']}x</b> • 52W <b>-{r['pct_below_52w']}%</b></div>
@@ -1273,6 +1289,7 @@ def render_scanner(payload):
         cols = [
             "Symbol",
             "Company",
+            "Sector",
             "Price (₹)",
             "1D (%)",
             "RS (100)",

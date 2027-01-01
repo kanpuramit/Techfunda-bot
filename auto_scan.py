@@ -145,6 +145,32 @@ def fii_dii_history():
     return [rows[d] for d in sorted(rows)[-2000:]]
 
 
+def get_sectors(symbols):
+    """Sector: pichle scan se, phir NSE Total Market list, baaki Yahoo se."""
+    try:
+        with open("latest_scan.json", encoding="utf-8") as f:
+            sectors = {r["Symbol"]: r["Sector"] for r in json.load(f).get("stocks", []) if r.get("Sector")}
+    except (OSError, ValueError):
+        sectors = {}
+    try:
+        nse = nse_csv("https://nsearchives.nseindia.com/content/indices/ind_niftytotalmarket_list.csv")
+        sectors.update({str(s).strip(): str(i).strip() for s, i in zip(nse["Symbol"], nse["Industry"])})
+    except Exception as e:
+        print(f"NSE sector list nahi mili: {e}")
+
+    def one(sym):
+        try:
+            return sym, yf.Ticker(f"{sym}.NS").info.get("sector")
+        except Exception:
+            return sym, None
+
+    missing = [s for s in symbols if s not in sectors]
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        sectors.update({s: v for s, v in pool.map(one, missing) if v})
+    print(f"Sector mila: {sum(s in sectors for s in symbols)}/{len(symbols)}")
+    return sectors
+
+
 def update_history(day, breadth, signals):
     try:
         with open("history.json", encoding="utf-8") as f:
@@ -355,6 +381,7 @@ def main():
     weekly_delivery = get_weekly_delivery(last_day, num_days=5)
     df["Weekly Deliv %"] = df["Symbol"].map(weekly_delivery)
     df["Mcap (Cr)"] = df["Symbol"].map(get_market_caps(df["Symbol"].tolist()))
+    df["Sector"] = df["Symbol"].map(get_sectors(df["Symbol"].tolist()))
     base = df[(df["pct_below_52w"] <= 25) & (df["Daily Vol"] >= 1)
               & (df["RS (100)"] >= 60) & (df["Turnover (Cr)"] >= 5)]
     previous, history = update_history(last_day.isoformat(), breadth, base["Symbol"].tolist())
