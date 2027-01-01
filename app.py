@@ -452,6 +452,7 @@ def fetch_index_table(indices_dict):
             cmp = float(close.iloc[-1])
             ret = {n: round((cmp / float(close.iloc[-i]) - 1) * 100, 2) if len(close) >= i else 0.0
                    for n, i in (("1D (%)", 2), ("1W (%)", 6), ("1M (%)", 22), ("3M (%)", 64))}
+            ret["6M (%)"] = round((cmp / float(close.iloc[-127]) - 1) * 100, 2) if len(close) >= 127 else np.nan
             ma20 = close.rolling(20).mean().iloc[-1]
             ma50 = close.rolling(50).mean().iloc[-1]
             trend = "🔥 Leading" if cmp > ma20 > ma50 else "📈 Improving" if cmp > ma50 else "❄️ Weak"
@@ -462,6 +463,10 @@ def fetch_index_table(indices_dict):
         return pd.DataFrame()
     df = pd.DataFrame(rows)
     df["RS (100)"] = ((0.6 * df["3M (%)"] + 0.4 * df["1M (%)"]).rank(pct=True) * 100).round().astype(int)
+    # Score 1-30: 30 = us period me sabse tez, 1 = sabse kamzor
+    for months in ("1M", "3M", "6M"):
+        rank = df[f"{months} (%)"].rank(pct=True)
+        df[f"{months} Score"] = np.ceil(rank * 30).astype("Int64")
     return df.sort_values("RS (100)", ascending=False).reset_index(drop=True)
 
 
@@ -1176,7 +1181,7 @@ def render_sectors():
         textfont=dict(color=clr, size=12),
         marker=dict(color=["#22c55e" if v >= 0 else "#ef4444" for v in bars["1M (%)"]])))
     low, high = min(bars["1M (%)"].min(), 0), max(bars["1M (%)"].max(), 0)
-    pad = (high - low) * 0.2 or 1
+    pad = (high - low) * 0.4 or 1
     fig.update_layout(title=dict(text="Sector 1-Month Performance (%)", font=dict(color=clr)),
                       height=26 * len(bars) + 70, font=dict(color=clr),
                       paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
