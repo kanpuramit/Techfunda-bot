@@ -145,28 +145,35 @@ def fii_dii_history():
     return [rows[d] for d in sorted(rows)[-2000:]]
 
 
+def get_tradingview_sectors(symbols):
+    """Saare NSE stocks ka sector ek hi request me (TradingView screener, unofficial)."""
+    body = {"columns": ["name", "sector"], "range": [0, 6000], "markets": ["india"],
+            "filter": [{"left": "exchange", "operation": "equal", "right": "NSE"}]}
+    r = requests.post("https://scanner.tradingview.com/india/scan", json=body,
+                      headers={"User-Agent": "Mozilla/5.0"}, timeout=30)
+    r.raise_for_status()
+    found = {str(x["d"][0]): x["d"][1] for x in r.json()["data"] if x["d"][1]}
+    # TradingView "&" aur "-" ki jagah "_" likhta hai
+    return {s: found[k] for s in symbols for k in [s.replace("&", "_").replace("-", "_")] if k in found}
+
+
 def get_sectors(symbols):
-    """Sector: pichle scan se, phir NSE Total Market list, baaki Yahoo se."""
+    """Sector: TradingView se. Wo fail ho to pichla scan aur NSE Total Market list."""
     try:
         with open("latest_scan.json", encoding="utf-8") as f:
             sectors = {r["Symbol"]: r["Sector"] for r in json.load(f).get("stocks", []) if r.get("Sector")}
     except (OSError, ValueError):
         sectors = {}
     try:
-        nse = nse_csv("https://nsearchives.nseindia.com/content/indices/ind_niftytotalmarket_list.csv")
-        sectors.update({str(s).strip(): str(i).strip() for s, i in zip(nse["Symbol"], nse["Industry"])})
+        sectors.update(get_tradingview_sectors(symbols))
     except Exception as e:
-        print(f"NSE sector list nahi mili: {e}")
-
-    def one(sym):
+        print(f"TradingView sector nahi mila: {e}")
         try:
-            return sym, yf.Ticker(f"{sym}.NS").info.get("sector")
-        except Exception:
-            return sym, None
-
-    missing = [s for s in symbols if s not in sectors]
-    with ThreadPoolExecutor(max_workers=4) as pool:
-        sectors.update({s: v for s, v in pool.map(one, missing) if v})
+            nse = nse_csv("https://nsearchives.nseindia.com/content/indices/ind_niftytotalmarket_list.csv")
+            for sym, ind in zip(nse["Symbol"], nse["Industry"]):
+                sectors.setdefault(str(sym).strip(), str(ind).strip())
+        except Exception as e2:
+            print(f"NSE sector list nahi mili: {e2}")
     print(f"Sector mila: {sum(s in sectors for s in symbols)}/{len(symbols)}")
     return sectors
 

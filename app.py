@@ -1320,6 +1320,7 @@ def render_scanner(payload):
             key="pro_table",
             column_config={
                 "Symbol": st.column_config.TextColumn("Symbol", pinned=True),
+                "Sector": st.column_config.TextColumn("Sector", width="medium"),
             },
         )
         if event.selection.rows:
