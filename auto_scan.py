@@ -142,7 +142,7 @@ def fii_dii_history():
     row = get_fii_dii()
     if row:
         rows[row["date"]] = row
-    return [rows[d] for d in sorted(rows)[-90:]]
+    return [rows[d] for d in sorted(rows)[-2000:]]
 
 
 def update_history(day, breadth, signals):

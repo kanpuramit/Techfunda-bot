@@ -783,9 +783,54 @@ def fetch_fii_dii_live():
     return get_fii_dii()
 
 
+FLOW_COLS = ["DII Buy", "FII Buy", "DII Sell", "FII Sell", "DII Net", "FII Net"]
+FII_DII_FILE = "fii_dii_history.csv"  # source: mcapital.in/fii-dii
+
+
+@st.cache_data(ttl=3600)
+def load_fii_dii_file():
+    try:
+        df = pd.read_csv(FII_DII_FILE, dtype={"Period": str})
+    except (OSError, ValueError):
+        df = pd.DataFrame(columns=["Level", "Period"] + FLOW_COLS)
+    return df
+
+
+def group_fii_dii(daily, past, view):
+    """Daily/Weekly din se banta hai; Monthly/Yearly file se + file ke baad ke din."""
+    freq = {"Daily": "D", "Weekly": "W", "Monthly": "M", "Yearly": "Y"}[view]
+    dates = pd.to_datetime(daily["date"])
+    if view in ("Daily", "Weekly"):
+        out = daily.groupby(dates.dt.to_period(freq))[FLOW_COLS].sum()
+    else:
+        base = past[past["Level"] == freq]
+        base = base.set_index(pd.PeriodIndex(base["Period"], freq=freq))[FLOW_COLS]
+        last = past.loc[past["Level"] == "D", "Period"].max()
+        new = daily[daily["date"] > last] if isinstance(last, str) else daily
+        added = new.groupby(pd.to_datetime(new["date"]).dt.to_period(freq))[FLOW_COLS].sum()
+        out = pd.concat([base, added]).astype(float)
+        out = out.groupby(level=0).sum()
+        out = out[[p.year >= 2018 for p in out.index]]
+    out = out.sort_index(ascending=False)
+    if view == "Weekly":
+        label = [f"{p.start_time:%d %b} – {p.end_time:%d %b %y}" for p in out.index]
+    else:
+        fmt = {"Daily": "%d %b %Y", "Monthly": "%b %Y", "Yearly": "%Y"}[view]
+        label = [p.start_time.strftime(fmt) for p in out.index]
+    days = daily.groupby(dates.dt.to_period(freq)).size()
+    out.insert(0, "Date", label)
+    if view == "Weekly":
+        out["Days"] = days.reindex(out.index)
+    return out.reset_index(drop=True)
+
+
 def render_institutional():
     st.subheader("🏦 FII / DII Activity (Cash, ₹ Cr)")
-    rows = {r["date"]: r for r in (load_latest_scan() or {}).get("fii_dii", [])}
+    past = load_fii_dii_file()
+    if past.empty:
+        st.warning("`fii_dii_history.csv` nahi mili. Ise app.py ke saath GitHub par daalein.")
+    rows = {r["Period"]: {**r, "date": r["Period"]} for r in past[past["Level"] == "D"].to_dict("records")}
+    rows.update({r["date"]: r for r in (load_latest_scan() or {}).get("fii_dii", [])})
     live = fetch_fii_dii_live()
     if live:
         rows[live["date"]] = live
@@ -796,9 +841,11 @@ def render_institutional():
     df = pd.DataFrame([rows[d] for d in sorted(rows, reverse=True)])
     last = df.iloc[0]
     st.caption(f"Latest: {pd.to_datetime(last['date']):%d %b %Y} (provisional)")
-    table = df.rename(columns={"DII Net": "Net DII", "FII Net": "Net FII"})
-    table = table[["date", "DII Buy", "FII Buy", "DII Sell", "FII Sell", "Net DII", "Net FII"]].rename(columns={"date": "Date"})
-    table["Date"] = pd.to_datetime(table["Date"]).dt.strftime("%d %b %Y")
+    view = st.radio("View", ["Daily", "Weekly", "Monthly", "Yearly"], horizontal=True,
+                    key="fii_view", label_visibility="collapsed")
+    table = group_fii_dii(df, past, view).rename(columns={"DII Net": "Net DII", "FII Net": "Net FII"})
+    table = table[["Date", "DII Buy", "FII Buy", "DII Sell", "FII Sell", "Net DII", "Net FII"]
+                  + (["Days"] if view == "Weekly" else [])]
 
     def net_style(col):
         return [f"color: {'#16a34a' if v >= 0 else '#dc2626'}; font-weight: bold" for v in col]
@@ -808,7 +855,7 @@ def render_institutional():
     st.dataframe(table.style.format(money).apply(net_style, subset=["Net DII", "Net FII"]),
                  use_container_width=True, hide_index=True,
                  column_config={"Date": st.column_config.TextColumn(pinned=True)})
-    st.caption("Hara (+) = Buying, Laal (−) = Selling")
+    st.caption("Hara (+) = Buying, Laal (−) = Selling. Purana data: [mcapital.in](https://mcapital.in/fii-dii)")
 
 
 def render_deals():
