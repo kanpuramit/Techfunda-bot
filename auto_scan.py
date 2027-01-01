@@ -206,19 +206,21 @@ def get_sectors(symbols):
 
 
 def multiyear_age(high, close):
-    """2 saal+ purana high pichle 5 din me toota ho to uski umar (saal), warna None."""
+    """2 saal+ purane high ke ±10% me ho to (umar saal, % doori), warna None."""
     if len(high) <= 504:
         return None
-    old = high.iloc[:-5]
+    old = high.iloc[:-504]
     top_pos = int(old.values.argmax())
-    age = len(high) - 1 - top_pos
-    if age >= 504 and close.iloc[-1] > old.iloc[top_pos]:
-        return round(age / 252, 1)
+    level = float(old.iloc[top_pos])
+    gap = (float(close.iloc[-1]) / level - 1) * 100
+    # pichle 2 saal me close is level se 10% se upar nahi gaya hona chahiye
+    if abs(gap) <= 10 and close.iloc[-504:].max() <= level * 1.10:
+        return round((len(high) - 1 - top_pos) / 252, 1), round(gap, 2)
     return None
 
 
 def get_multiyear_breakouts(symbols):
-    """Sirf 2Y high wale stocks ka 15 saal ka data mangwata hai."""
+    """Sirf 2Y high ke paas wale stocks ka 15 saal ka data mangwata hai."""
     found = {}
     for i in range(0, len(symbols), 100):
         batch = [f"{s}.NS" for s in symbols[i:i + 100]]
@@ -358,7 +360,7 @@ def analyse(sym, hist, nifty):
         "1M (%)": round(pct(cmp, float(c.iloc[max(-n_days, -22)])), 2),
         "From 50MA (%)": round(pct(cmp, ma50), 2) if pd.notna(ma50) else 0.0,
         "ATR (%)": round(float(tr.rolling(14).mean().iloc[-1]) / cmp * 100, 2),
-        "Near_2Y_High": bool(n_days > 5 and c.iloc[-1] >= h.iloc[:-5].max()),
+        "Near_2Y_High": bool(n_days > 5 and c.iloc[-1] >= h.max() * 0.8),
         "Raw_RS": raw_rs(-1),
         "Raw_RS_Old": raw_rs(-22) if n_days >= 22 else raw_rs(-1),
         "MA (21/50/200)": " ".join(ma_sym(m) for m in (ema21, ma50, ma200)),
@@ -454,7 +456,8 @@ def main():
     df["Mcap (Cr)"] = df["Symbol"].map(get_market_caps(df["Symbol"].tolist()))
     multi = get_multiyear_breakouts(df.loc[df["Near_2Y_High"], "Symbol"].tolist())
     df["is_multiyear_bo"] = df["Symbol"].isin(multi)
-    df["Old High (Yrs)"] = df["Symbol"].map(multi)
+    df["Old High (Yrs)"] = df["Symbol"].map({k: v[0] for k, v in multi.items()})
+    df["vs Old High (%)"] = df["Symbol"].map({k: v[1] for k, v in multi.items()})
     df = df.drop(columns=["Near_2Y_High"])
     df["Sector"] = df["Symbol"].map(get_sectors(df["Symbol"].tolist()))
     base = df[(df["pct_below_52w"] <= 25) & (df["Daily Vol"] >= 1)

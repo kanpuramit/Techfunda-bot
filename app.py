@@ -276,7 +276,7 @@ DEFAULTS = {
 FLAGS = {
     "only_ipo": ("IPO Stocks (≤1Y)", "is_ipo"),
     "only_ipo_bo": ("IPO Breakout", "is_ipo_bo"),
-    "only_multiyear": ("Multiyear BO (2Y+)", "is_multiyear_bo"),
+    "only_multiyear": ("Multiyear BO (±10%)", "is_multiyear_bo"),
     "only_stage2": ("Stage 2 (Trend)", "is_stage2"),
     "only_pocket_pivot": ("Pocket Pivot", "is_pocket_pivot"),
     "only_above_21ema": ("Above 21 EMA", "above_21"),
@@ -1417,6 +1417,7 @@ def render_scanner(payload):
             "Company",
             "Sector",
             "Old High (Yrs)",
+            "vs Old High (%)",
             "Price (₹)",
             "1D (%)",
             "RS (100)",
