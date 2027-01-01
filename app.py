@@ -790,7 +790,7 @@ def render_stock_detail(sym):
         ("EMA100", "100", "#3b82f6" if DARK else "#2563eb", "🔵"), # Blue
         ("EMA200", "200", "#f8fafc" if DARK else "#111827", "⚪" if DARK else "⚫"), # White in Dark / Black in Light
     ]
-    ema_cols = st.columns(5)
+    ema_cols = [*st.columns(3), *st.columns(3)[:2]]  # do line: mobile par 100 aur 200 kat rahe the
     shown = [
         col.checkbox(f"{dot} {label}", value=True, key=f"chk_{col_name}")
         for col, (col_name, label, _, dot) in zip(ema_cols, mas)
