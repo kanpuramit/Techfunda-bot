@@ -796,27 +796,19 @@ def render_institutional():
     df = pd.DataFrame([rows[d] for d in sorted(rows, reverse=True)])
     last = df.iloc[0]
     st.caption(f"Latest: {pd.to_datetime(last['date']):%d %b %Y} (provisional)")
-    st.markdown(fii_dii_table(df.head(22)), unsafe_allow_html=True)
+    table = df.rename(columns={"DII Net": "Net DII", "FII Net": "Net FII"})
+    table = table[["date", "DII Buy", "FII Buy", "DII Sell", "FII Sell", "Net DII", "Net FII"]].rename(columns={"date": "Date"})
+    table["Date"] = pd.to_datetime(table["Date"]).dt.strftime("%d %b %Y")
 
+    def net_style(col):
+        return [f"color: {'#16a34a' if v >= 0 else '#dc2626'}; font-weight: bold" for v in col]
 
-def fii_dii_table(df):
-    """Rows: Buy, Sell, Net. Columns: din (latest pehle)."""
-    labels = (("DII Buy", "DII Buy"), ("FII Buy", "FII Buy"), ("DII Sell", "DII Sell"), ("FII Sell", "FII Sell"),
-              ("Net DII", "DII Net"), ("Net FII", "FII Net"))
-    cell = "padding:10px;border:1px solid rgba(148,163,184,0.4);white-space:nowrap;"
-    head = "".join(f"<th style='{cell}'>{pd.to_datetime(d):%d %b}</th>" for d in df["date"])
-    body = ""
-    for label, col in labels:
-        tds = ""
-        for v in df[col]:
-            if col.endswith("Net"):
-                color, word = ("#22c55e", "Buying") if v >= 0 else ("#ef4444", "Selling")
-                tds += f"<td style='{cell}text-align:right;color:{color};font-weight:700'>{v:+,.0f} {word}</td>"
-            else:
-                tds += f"<td style='{cell}text-align:right'>{v:,.0f}</td>"
-        body += f"<tr><td style='{cell}font-weight:700'>{label}</td>{tds}</tr>"
-    return (f"<div style='overflow-x:auto'><table style='width:100%;border-collapse:collapse'>"
-            f"<tr><th style='{cell}'>₹ Cr</th>{head}</tr>{body}</table></div>")
+    money = {c: "{:,.0f}" for c in ("DII Buy", "FII Buy", "DII Sell", "FII Sell")}
+    money.update({c: "{:+,.0f}" for c in ("Net DII", "Net FII")})
+    st.dataframe(table.style.format(money).apply(net_style, subset=["Net DII", "Net FII"]),
+                 use_container_width=True, hide_index=True,
+                 column_config={"Date": st.column_config.TextColumn(pinned=True)})
+    st.caption("Hara (+) = Buying, Laal (−) = Selling")
 
 
 def render_deals():
