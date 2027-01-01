@@ -279,6 +279,7 @@ FLAGS = {
     "only_multiyear": ("Multiyear BO (±10%)", "is_multiyear_bo"),
     "only_stage2": ("Stage 2 (Trend)", "is_stage2"),
     "only_pocket_pivot": ("Pocket Pivot", "is_pocket_pivot"),
+    "only_above_10ema": ("Above 10 EMA", "above_10"),
     "only_above_21ema": ("Above 21 EMA", "above_21"),
     "only_darvas": ("Darvas Box BO", "is_darvas_bo"),
     "only_fractal": ("Fractal Breakout", "is_fractal_bo"),
@@ -293,7 +294,7 @@ FLAGS = {
     "only_rs_line": ("RS Line New High", "is_rs_line_high"),
     "only_delivery": ("Delivery ≥ 50%", "is_high_delivery"),
 }
-MA_FLAGS = {"only_ema_stack": "EMA Stack (Price>21>50>200)", "only_above_all_ma": "Above All MAs"}
+MA_FLAGS = {"only_ema_stack": "EMA Stack (Price>10>21>50>200)", "only_above_all_ma": "Above All MAs"}
 DEFAULTS.update({k: False for k in [*FLAGS, *MA_FLAGS]})
 
 for k, v in DEFAULTS.items():
@@ -486,6 +487,7 @@ def download_chart(symbol, interval):
     if df.empty:
         raise ValueError("no data")
     c = df["Close"]
+    df["EMA10"] = c.ewm(span=10, adjust=False).mean()
     df["EMA20"] = c.ewm(span=20, adjust=False).mean()
     df["EMA50"] = c.ewm(span=50, adjust=False).mean()
     df["EMA100"] = c.ewm(span=100, adjust=False).mean()
@@ -772,12 +774,13 @@ def render_stock_detail(sym):
 
     # Row 2: Merged EMA color dots + toggle checkboxes (no duplicate legend)
     mas = [
+        ("EMA10", "10", "#f59e0b" if DARK else "#d97706", "🟠"),
         ("EMA20", "20", "#22c55e" if DARK else "#16a34a", "🟢"),   # Green
         ("EMA50", "50", "#ef4444" if DARK else "#dc2626", "🔴"),   # Red
         ("EMA100", "100", "#3b82f6" if DARK else "#2563eb", "🔵"), # Blue
         ("EMA200", "200", "#f8fafc" if DARK else "#111827", "⚪" if DARK else "⚫"), # White in Dark / Black in Light
     ]
-    ema_cols = st.columns(4)
+    ema_cols = st.columns(5)
     shown = [
         col.checkbox(f"{dot} {label}", value=True, key=f"chk_{col_name}")
         for col, (col_name, label, _, dot) in zip(ema_cols, mas)
@@ -1312,10 +1315,13 @@ def apply_filters(df):
                 df = df[df[col].fillna(False).astype(bool)]
             else:
                 st.warning(f"'{label}' data is not in the scan file. Please run the scan again.")
+    if (s.only_ema_stack or s.only_above_all_ma) and "EMA10" not in df:
+        st.warning("10 EMA data is not in the scan file. Please run the scan again.")
+        df = df.assign(EMA10=np.nan)
     if s.only_ema_stack:
-        df = df[(df["MA200"] > 0) & (df["MA50"] > 0) & (df["Price (₹)"] > df["EMA21"]) & (df["EMA21"] > df["MA50"]) & (df["MA50"] > df["MA200"])]
+        df = df[(df["MA200"] > 0) & (df["MA50"] > 0) & (df["Price (₹)"] > df["EMA10"]) & (df["EMA10"] > df["EMA21"]) & (df["EMA21"] > df["MA50"]) & (df["MA50"] > df["MA200"])]
     if s.only_above_all_ma:
-        df = df[(df["MA200"] > 0) & (df["MA50"] > 0) & (df["Price (₹)"] > df[["EMA21", "MA50", "MA200"]].max(axis=1))]
+        df = df[(df["MA200"] > 0) & (df["MA50"] > 0) & (df["Price (₹)"] > df[["EMA10", "EMA21", "MA50", "MA200"]].max(axis=1))]
     if "Turnover (Cr)" in df:
         df = df[df["Turnover (Cr)"] >= s.min_turnover]
     if s.min_mcap > 0 or s.max_mcap > 0:
@@ -1378,16 +1384,6 @@ def render_scanner(payload):
         st.warning("No stocks matched. Try relaxing the filters.")
         return
 
-    v1, v2 = st.columns(2)
-    if v1.button("📊 Table", use_container_width=True,
-                 type="primary" if st.session_state.view_mode == "Table" else "secondary"):
-        st.session_state.view_mode = "Table"
-        st.rerun()
-    if v2.button("📱 Cards", use_container_width=True,
-                 type="primary" if st.session_state.view_mode == "Cards" else "secondary"):
-        st.session_state.view_mode = "Cards"
-        st.rerun()
-
     counts = df["Sector"][df["Sector"] != ""].value_counts().sort_index() if "Sector" in df else {}
     if len(counts):
         if st.session_state.get("sector_pick") not in counts.index:
@@ -1400,10 +1396,20 @@ def render_scanner(payload):
     else:
         st.caption("🏭 Sector list will appear after the next scan.")
 
+    v1, v2 = st.columns(2)
+    if v1.button("📊 Table", use_container_width=True,
+                 type="primary" if st.session_state.view_mode == "Table" else "secondary"):
+        st.session_state.view_mode = "Table"
+        st.rerun()
+    if v2.button("📱 Cards", use_container_width=True,
+                 type="primary" if st.session_state.view_mode == "Cards" else "secondary"):
+        st.session_state.view_mode = "Cards"
+        st.rerun()
+
     if st.session_state.view_mode == "Cards":
         badges = [("is_ipo_bo", "bo", "🚀 IPO Breakout"), ("is_ipo", "pp", "🆕 IPO"),
                   ("is_fresh_bo", "bo", "🔥 52W Breakout"), ("is_pocket_pivot", "pp", "⚡ Pocket Pivot"),
-                  ("is_multiyear_bo", "bo", "🏔️ Multiyear BO"), ("is_stage2", "s2", "Stage 2"), ("above_21", "ema", "Above 21 EMA"),
+                  ("is_multiyear_bo", "bo", "🏔️ Multiyear BO"), ("is_stage2", "s2", "Stage 2"), ("above_10", "ema", "Above 10 EMA"), ("above_21", "ema", "Above 21 EMA"),
                   ("is_new", "bo", "🆕 New Today"), ("is_vcp", "s2", "VCP"),
                   ("is_tight3", "s2", "3D Tight"), ("is_inside_bar", "pp", "Inside Bar"),
                   ("is_nr7", "ema", "NR7"), ("is_rs_line_high", "pp", "RS Line High"),
@@ -1446,7 +1452,7 @@ def render_scanner(payload):
             "1M (%)",
             "From 50MA (%)",
             "ATR (%)",
-            "MA (21/50/200)",
+            "MA (10/21/50/200)",
         ]
         # Agar scan JSON me alag naam se hon ya abhi missing hon toh app crash na ho
         if "Weekly Vol" not in df.columns:
@@ -1455,7 +1461,11 @@ def render_scanner(payload):
             df["Weekly Deliv %"] = df["Weekly Delivery %"] if "Weekly Delivery %" in df.columns else "—"
         st.markdown('<div style="height:10px;"></div>', unsafe_allow_html=True)
         event = st.dataframe(
-            df[[c for c in cols if c in df]],
+            # pehla column (Symbol): light theme me kaala font, dark theme me safed
+            df[[c for c in cols if c in df]].style.set_properties(
+                subset=["Symbol"], **{"background-color": "#1e3a5f" if DARK else "#dbeafe",
+                                      "color": "#f8fafc" if DARK else "#000000", "font-weight": "bold"}
+            ).format(precision=2, na_rep="None"),
             use_container_width=True,
             hide_index=True,
             on_select="rerun",

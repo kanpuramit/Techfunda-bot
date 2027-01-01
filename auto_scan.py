@@ -400,8 +400,10 @@ def analyse(sym, hist, nifty):
         "Near_2Y_High": bool(n_days > 5 and c.iloc[-1] >= h.max() * 0.8),
         "Raw_RS": raw_rs(-1),
         "Raw_RS_Old": raw_rs(-22) if n_days >= 22 else raw_rs(-1),
-        "MA (21/50/200)": " ".join(ma_sym(m) for m in (ema21, ma50, ma200)),
+        "MA (10/21/50/200)": " ".join(ma_sym(m) for m in (float(ema10.iloc[-1]), ema21, ma50, ma200)),
         "above_21": bool(cmp > ema21),
+        "above_10": bool(cmp > ema10.iloc[-1]),
+        "EMA10": round(float(ema10.iloc[-1]), 2),
         "is_stage2": bool(n_days >= 221 and pd.notna(ma50) and pd.notna(ma200)
                           and cmp > ma50 > ma200 and ma200 >= ma200_series.iloc[-21] and below <= 25),
         "is_pocket_pivot": bool(cmp > prev and max_down > 0 and vol > max_down),
