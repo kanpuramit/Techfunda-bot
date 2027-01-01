@@ -1416,8 +1416,6 @@ def render_scanner(payload):
             "Symbol",
             "Company",
             "Sector",
-            "Old High (Yrs)",
-            "vs Old High (%)",
             "Price (₹)",
             "1D (%)",
             "RS (100)",

@@ -481,13 +481,13 @@ def main():
     df["RS Δ"] = df["RS (100)"] - df["RS_Old"]
     flags = ["dma20", "dma50", "dma100", "dma200", "advance", "decline", "new_high", "new_low"]
     breadth = {"total": len(df), **{k: int(df[k].sum()) for k in flags}}
+    multi = get_multiyear_breakouts(df.loc[df["Near_2Y_High"], "Symbol"].tolist())
     delivery = get_delivery(last_day)
     df["Deliv %"] = df["Symbol"].map(delivery)
     df["is_high_delivery"] = df["Deliv %"] >= 50
     weekly_delivery = get_weekly_delivery(last_day, num_days=5)
     df["Weekly Deliv %"] = df["Symbol"].map(weekly_delivery)
     df["Mcap (Cr)"] = df["Symbol"].map(get_market_caps(df["Symbol"].tolist()))
-    multi = get_multiyear_breakouts(df.loc[df["Near_2Y_High"], "Symbol"].tolist())
     df["is_multiyear_bo"] = df["Symbol"].isin(multi)
     df["Old High (Yrs)"] = df["Symbol"].map({k: v[0] for k, v in multi.items()})
     df["vs Old High (%)"] = df["Symbol"].map({k: v[1] for k, v in multi.items()})
