@@ -1,3 +1,4 @@
+import time
 import io
 import json
 import os
@@ -220,25 +221,39 @@ def multiyear_age(high, close):
 
 
 def get_multiyear_breakouts(symbols):
-    """Sirf 2Y high ke paas wale stocks ka 15 saal ka data mangwata hai."""
-    found = {}
-    for i in range(0, len(symbols), 100):
-        batch = [f"{s}.NS" for s in symbols[i:i + 100]]
-        try:
-            data = yf.download(batch, period="15y", interval="1d", group_by="ticker",
-                               threads=True, progress=False)
-        except Exception as e:
-            print(f"Multiyear data nahi mila: {e}")
-            continue
-        for ticker in batch:
+    """Sirf 2Y high ke paas wale stocks ka 15 saal ka data mangwata hai.
+    Jinka data nahi aata (Yahoo rate limit) unhe chhote batch me dobara mangwata hai."""
+    found, pending = {}, [f"{s}.NS" for s in symbols]
+    for attempt, size in enumerate((50, 20, 10)):
+        if not pending:
+            break
+        if attempt:
+            print(f"Multiyear retry {attempt}: {len(pending)} stocks")
+            time.sleep(60 * attempt)
+        failed = []
+        for i in range(0, len(pending), size):
+            batch = pending[i:i + size]
             try:
-                hist = (data[ticker] if isinstance(data.columns, pd.MultiIndex) else data).dropna(subset=["High", "Close"])
-                age = multiyear_age(hist["High"], hist["Close"])
-                if age:
-                    found[ticker[:-3]] = age
-            except KeyError:
+                data = yf.download(batch, period="15y", interval="1d", group_by="ticker",
+                                   threads=True, progress=False)
+            except Exception as e:
+                print(f"Multiyear data nahi mila: {e}")
+                failed += batch
                 continue
-    print(f"Multiyear breakout: {len(found)} (check kiye {len(symbols)})")
+            for ticker in batch:
+                try:
+                    hist = (data[ticker] if isinstance(data.columns, pd.MultiIndex) else data).dropna(subset=["High", "Close"])
+                    if hist.empty:
+                        failed.append(ticker)
+                        continue
+                    age = multiyear_age(hist["High"], hist["Close"])
+                    if age:
+                        found[ticker[:-3]] = age
+                except KeyError:
+                    failed.append(ticker)
+            time.sleep(2)
+        pending = failed
+    print(f"Multiyear breakout: {len(found)} (maange {len(symbols)}, data nahi mila {len(pending)})")
     return found
 
 
