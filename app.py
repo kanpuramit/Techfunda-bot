@@ -840,22 +840,60 @@ def render_institutional():
         return
     df = pd.DataFrame([rows[d] for d in sorted(rows, reverse=True)])
     last = df.iloc[0]
-    st.caption(f"Latest: {pd.to_datetime(last['date']):%d %b %Y} (provisional)")
+    st.markdown(latest_day_card(last), unsafe_allow_html=True)
     view = st.radio("View", ["Daily", "Weekly", "Monthly", "Yearly"], horizontal=True,
                     key="fii_view", label_visibility="collapsed")
     table = group_fii_dii(df, past, view).rename(columns={"DII Net": "Net DII", "FII Net": "Net FII"})
-    table = table[["Date", "DII Buy", "FII Buy", "DII Sell", "FII Sell", "Net DII", "Net FII"]
-                  + (["Days"] if view == "Weekly" else [])]
+    st.markdown(flow_table(table), unsafe_allow_html=True)
+    st.caption("₹ Cr. L = lakh, yaani 1L = ₹1,00,000 Cr. Hara (+) = Buying, Laal (−) = Selling. "
+               "Purana data: [mcapital.in](https://mcapital.in/fii-dii)")
 
-    def net_style(col):
-        return [f"color: {'#16a34a' if v >= 0 else '#dc2626'}; font-weight: bold" for v in col]
 
-    money = {c: "{:,.0f}" for c in ("DII Buy", "FII Buy", "DII Sell", "FII Sell")}
-    money.update({c: "{:+,.0f}" for c in ("Net DII", "Net FII")})
-    st.dataframe(table.style.format(money).apply(net_style, subset=["Net DII", "Net FII"]),
-                 use_container_width=True, hide_index=True,
-                 column_config={"Date": st.column_config.TextColumn(pinned=True)})
-    st.caption("Hara (+) = Buying, Laal (−) = Selling. Purana data: [mcapital.in](https://mcapital.in/fii-dii)")
+def short_cr(v, sign=False):
+    """Phone screen ke liye chhota number: 1 lakh se upar 'L' me."""
+    plus = "+" if sign else ""
+    if abs(v) >= 100000:
+        return f"{v / 100000:{plus}.2f}L"
+    return f"{v:{plus},.0f}"
+
+
+def net_color(v):
+    return "#22c55e" if v >= 0 else "#ef4444"
+
+
+def latest_day_card(last):
+    cell = "padding:8px 4px;text-align:right;border:none;"
+    body = ""
+    for who in ("FII", "DII"):
+        net = last[f"{who} Net"]
+        body += (f"<tr><td style='{cell}text-align:left;font-weight:700'>{who}</td>"
+                 f"<td style='{cell}'>{last[f'{who} Buy']:,.0f}</td>"
+                 f"<td style='{cell}'>{last[f'{who} Sell']:,.0f}</td>"
+                 f"<td style='{cell}color:{net_color(net)};font-weight:700'>{net:+,.0f}</td></tr>")
+    head = "".join(f"<th style='{cell}opacity:0.7'>{h}</th>" for h in ("Buy", "Sell", "Net"))
+    return ("<div style='border:2px solid #6366f1;border-radius:12px;padding:10px;margin-bottom:12px'>"
+            f"<div style='font-weight:700'>📅 Latest: {pd.to_datetime(last['date']):%d %b %Y} (₹ Cr)</div>"
+            "<table style='width:100%;border:none;border-collapse:collapse;font-size:14px;margin:0'>"
+            f"<tr><th style='{cell}'></th>{head}</tr>{body}</table></div>")
+
+
+def flow_table(table):
+    """Saare 7 column phone ki width me, bina side scroll ke."""
+    cols = ["Date", "DII Buy", "FII Buy", "DII Sell", "FII Sell", "Net DII", "Net FII"]
+    cell = "padding:6px 2px;border:1px solid rgba(148,163,184,0.35);overflow-wrap:anywhere;"
+    bg = "#1e293b" if DARK else "#f1f5f9"
+    head = "".join(f"<th style='{cell}position:sticky;top:0;background:{bg}'>{c}</th>" for c in cols)
+    body = ""
+    for _, row in table.iterrows():
+        tds = f"<td style='{cell}'>{row['Date']}</td>"
+        for c in cols[1:]:
+            net = c.startswith("Net")
+            style = f"color:{net_color(row[c])};font-weight:700;" if net else ""
+            tds += f"<td style='{cell}text-align:right;{style}'>{short_cr(row[c], net)}</td>"
+        body += f"<tr>{tds}</tr>"
+    return ("<div style='max-height:430px;overflow-y:auto'>"
+            "<table style='width:100%;table-layout:fixed;border-collapse:collapse;font-size:11px;margin:0'>"
+            f"<tr>{head}</tr>{body}</table></div>")
 
 
 def render_deals():
