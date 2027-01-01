@@ -796,14 +796,27 @@ def render_institutional():
     df = pd.DataFrame([rows[d] for d in sorted(rows, reverse=True)])
     last = df.iloc[0]
     st.caption(f"Latest: {pd.to_datetime(last['date']):%d %b %Y} (provisional)")
-    for col, who in zip(st.columns(2), ("FII", "DII")):
-        net = last[f"{who} Net"]
-        color = "#22c55e" if net >= 0 else "#ef4444"
-        col.markdown(f"**{who}**  \n<span style='color:{color};font-size:22px;font-weight:700'>{net:+,.0f}</span>"
-                     f"  \nBuy {last[f'{who} Buy']:,.0f}  \nSell {last[f'{who} Sell']:,.0f}",
-                     unsafe_allow_html=True)
-    table = df[["date", "FII Net", "DII Net", "FII Buy", "FII Sell", "DII Buy", "DII Sell"]].rename(columns={"date": "Date"})
-    st.dataframe(table, use_container_width=True, hide_index=True)
+    st.markdown(fii_dii_table(df.head(22)), unsafe_allow_html=True)
+
+
+def fii_dii_table(df):
+    """Rows: Buy, Sell, Net. Columns: din (latest pehle)."""
+    labels = (("DII Buy", "DII Buy"), ("FII Buy", "FII Buy"), ("DII Sell", "DII Sell"), ("FII Sell", "FII Sell"),
+              ("Net DII", "DII Net"), ("Net FII", "FII Net"))
+    cell = "padding:10px;border:1px solid rgba(148,163,184,0.4);white-space:nowrap;"
+    head = "".join(f"<th style='{cell}'>{pd.to_datetime(d):%d %b}</th>" for d in df["date"])
+    body = ""
+    for label, col in labels:
+        tds = ""
+        for v in df[col]:
+            if col.endswith("Net"):
+                color, word = ("#22c55e", "Buying") if v >= 0 else ("#ef4444", "Selling")
+                tds += f"<td style='{cell}text-align:right;color:{color};font-weight:700'>{v:+,.0f} {word}</td>"
+            else:
+                tds += f"<td style='{cell}text-align:right'>{v:,.0f}</td>"
+        body += f"<tr><td style='{cell}font-weight:700'>{label}</td>{tds}</tr>"
+    return (f"<div style='overflow-x:auto'><table style='width:100%;border-collapse:collapse'>"
+            f"<tr><th style='{cell}'>₹ Cr</th>{head}</tr>{body}</table></div>")
 
 
 def render_deals():
