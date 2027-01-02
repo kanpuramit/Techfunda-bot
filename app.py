@@ -1488,8 +1488,11 @@ def render_scanner(payload):
         if "Weekly Deliv %" not in df.columns:
             df["Weekly Deliv %"] = df["Weekly Delivery %"] if "Weekly Delivery %" in df.columns else "—"
         st.markdown('<div style="height:10px;"></div>', unsafe_allow_html=True)
+        show = df[[c for c in cols if c in df]].copy()
+        if "is_new" in df:  # aaj naye aaye stock ke aage 🆕
+            show["Symbol"] = show["Symbol"].mask(df["is_new"].fillna(False).astype(bool), "🆕 " + show["Symbol"])
         event = st.dataframe(
-            df[[c for c in cols if c in df]],
+            show,
             use_container_width=True,
             hide_index=True,
             on_select="rerun",
