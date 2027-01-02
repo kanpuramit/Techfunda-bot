@@ -154,6 +154,12 @@ div[data-testid="stElementToolbar"] {{
   }}
 }}
 
+/* Filter checkbox ke lambe naam kate nahi, agli line me aayen */
+.stCheckbox label p, .stCheckbox label div {{white-space: normal !important; overflow: visible !important; text-overflow: clip !important;}}
+.stCheckbox label {{align-items: flex-start !important;}}
+/* Sliders poori width, right me scroll ke liye thodi khaali jagah */
+.st-key-filter_sliders {{padding-right: 15%;}}
+
 /* 4-card single row grid (works on mobile + desktop) */
 .metrics-row {{
   display: grid;
@@ -1289,25 +1295,33 @@ def render_filters():
 
         st.radio("Setup Focus", ["All Passed", "Just Broke Out", "Basing (Near High)"], key="setup_tab", horizontal=True)
         st.checkbox("🆕 New Today", key="only_new")
-        cols = st.columns(2)
         labels = {**{k: v[0] for k, v in FLAGS.items() if k != "only_new"}, **MA_FLAGS}
-        for i, (key, label) in enumerate(labels.items()):
-            cols[i % 2].checkbox(label, key=key)
-        # Sliders: 75% width on left, 25% empty margin on right for safe mobile scrolling
-        for label, min_val, max_val, step, key in [
-            ("Near 52-week high (Within %)", 1.0, 100.0, 0.5, "near_52w_pct"),
-            ("Volume (Daily vs 20D Avg)", 0.0, 5.0, 0.1, "min_daily_vol"),
-            ("Min Avg Turnover (₹ Cr)", 0.0, 100.0, 1.0, "min_turnover"),
-            ("Min RS Rating", 1, 100, 1, "min_rs_rating"),
-            ("Daily RSI Range", 0.0, 100.0, 1.0, "d_rsi_range"),
-            ("Min 1D Change (%)", -10.0, 15.0, 0.5, "min_1d_chg"),
-            ("Min 1M Return (%)", -20.0, 50.0, 1.0, "min_1m_ret"),
-            ("% From 50MA Range", -15.0, 50.0, 1.0, "from_50ma_range"),
-            ("Min Gap Up (%)", -10.0, 10.0, 0.5, "min_gap_pct"),
-            ("Weekly RSI Range", 0.0, 100.0, 1.0, "w_rsi_range"),
-        ]:
-            sc1, _ = st.columns([75, 25])
-            with sc1:
+        groups = {
+            "🚀 Breakout": ["only_ipo", "only_ipo_bo", "only_multiyear", "only_darvas", "only_fractal", "only_dpivot"],
+            "📈 Trend & EMA": ["only_stage2", "only_ema_cross", "only_above_10ema", "only_above_21ema",
+                              "only_above_all_ma", "only_ema_stack"],
+            "🎯 Tight Pattern": ["only_vcp", "only_tight3", "only_inside_bar", "only_nr7"],
+            "💪 Volume & Strength": ["only_pocket_pivot", "only_delivery", "only_rs_line", "only_d_rsi_ma"],
+        }
+        for title, keys in groups.items():
+            st.markdown(f"**{title}**")
+            for i in range(0, len(keys), 2):
+                for col, key in zip(st.columns(2), keys[i:i + 2]):
+                    col.checkbox(labels[key], key=key)
+        # Sliders: right side ki khaali jagah CSS (.st-key-filter_sliders) se aati hai
+        with st.container(key="filter_sliders"):
+            for label, min_val, max_val, step, key in [
+                ("Min RS Rating", 1, 100, 1, "min_rs_rating"),
+                ("Near 52-week high (Within %)", 1.0, 100.0, 0.5, "near_52w_pct"),
+                ("Volume (Daily vs 20D Avg)", 0.0, 5.0, 0.1, "min_daily_vol"),
+                ("Min Avg Turnover (₹ Cr)", 0.0, 100.0, 1.0, "min_turnover"),
+                ("Min 1D Change (%)", -10.0, 15.0, 0.5, "min_1d_chg"),
+                ("Min Gap Up (%)", -10.0, 10.0, 0.5, "min_gap_pct"),
+                ("Min 1M Return (%)", -20.0, 50.0, 1.0, "min_1m_ret"),
+                ("% From 50MA Range", -15.0, 50.0, 1.0, "from_50ma_range"),
+                ("Daily RSI Range", 0.0, 100.0, 1.0, "d_rsi_range"),
+                ("Weekly RSI Range", 0.0, 100.0, 1.0, "w_rsi_range"),
+            ]:
                 if key == "min_rs_rating":
                     st.slider(label, int(min_val), int(max_val), step=int(step), key=key)
                 else:
