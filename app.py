@@ -1,3 +1,4 @@
+import base64
 import io
 import json
 import os
@@ -199,9 +200,14 @@ footer {{visibility: hidden;}}
 
 title_col, theme_col = st.columns([6.5, 1.8])
 if DARK:
-    title_html = f'<div style="font-size:min(1.75rem,6.2vw);white-space:nowrap;font-weight:900;letter-spacing:0.5px;color:#38bdf8 !important;text-shadow:0 0 12px rgba(56,189,248,0.45);line-height:1.2;margin-top:2px;">{APP_NAME}</div>'
+    title_html = f'<div style="font-size:min(1.6rem,5.6vw);white-space:nowrap;font-weight:900;letter-spacing:0.5px;color:#38bdf8 !important;text-shadow:0 0 12px rgba(56,189,248,0.45);line-height:1.2;margin-top:2px;">{APP_NAME}</div>'
 else:
-    title_html = f'<div style="font-size:min(1.75rem,6.2vw);white-space:nowrap;font-weight:900;letter-spacing:0.5px;color:#3730a3 !important;text-shadow:0 1px 0 rgba(255,255,255,0.8);line-height:1.2;margin-top:2px;">{APP_NAME}</div>'
+    title_html = f'<div style="font-size:min(1.6rem,5.6vw);white-space:nowrap;font-weight:900;letter-spacing:0.5px;color:#3730a3 !important;text-shadow:0 1px 0 rgba(255,255,255,0.8);line-height:1.2;margin-top:2px;">{APP_NAME}</div>'
+if os.path.exists("logo.png"):  # title ke aage logo
+    with open("logo.png", "rb") as f:
+        logo = base64.b64encode(f.read()).decode()
+    title_html = (f'<div style="display:flex;align-items:center;gap:8px">'
+                  f'<img src="data:image/png;base64,{logo}" style="height:1.9rem;width:1.9rem">{title_html}</div>')
 title_col.markdown(title_html, unsafe_allow_html=True)
 if theme_col.button("☀️ Light" if DARK else "🌙 Dark", key="theme_toggle"):
     st.session_state.dark_mode = not DARK
