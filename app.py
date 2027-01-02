@@ -151,7 +151,7 @@ div[data-testid="stElementToolbar"] {{
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 8px;
-  margin: 6px 0 8px 0;
+  margin: 6px 0 22px 0;
 }}
 .metric-card {{
   border-radius: 12px;
@@ -178,7 +178,7 @@ div[data-testid="stElementToolbar"] {{
 .m-yellow {{background: {m_yellow};}}
 
 .stock-card, .sm-card {{background:{card_bg}; color:{text}; border:1px solid {card_border}; border-radius:10px; padding:8px 12px; margin-bottom:4px;}}
-.stock-card {{border-left:5px solid #6366f1; box-shadow:0 3px 10px rgba(15,23,42,.08);}}
+.stock-card {{margin-bottom:20px; border-left:5px solid #6366f1; box-shadow:0 3px 10px rgba(15,23,42,.08);}}
 .badge {{display:inline-block; padding:1px 8px; border-radius:6px; font-size:11px; font-weight:600; margin:3px 5px 0 0;}}
 .badge-bo {{background:{"#881337" if DARK else "#ffe4e6"}; color:{"#fecdd3" if DARK else "#be123c"};}}
 .badge-pp {{background:{"#1e3a8a" if DARK else "#dbeafe"}; color:{"#bfdbfe" if DARK else "#1d4ed8"};}}
@@ -192,9 +192,9 @@ footer {{visibility: hidden;}}
 
 title_col, theme_col = st.columns([6.5, 1.8])
 if DARK:
-    title_html = f'<div style="font-size:1.7rem;font-weight:900;letter-spacing:1.2px;color:#38bdf8 !important;text-shadow:0 0 12px rgba(56,189,248,0.45);line-height:1.2;margin-top:2px;">{APP_NAME}</div>'
+    title_html = f'<div style="font-size:1.25rem;white-space:nowrap;font-weight:900;letter-spacing:0.5px;color:#38bdf8 !important;text-shadow:0 0 12px rgba(56,189,248,0.45);line-height:1.2;margin-top:2px;">{APP_NAME}</div>'
 else:
-    title_html = f'<div style="font-size:1.7rem;font-weight:900;letter-spacing:1.2px;color:#3730a3 !important;text-shadow:0 1px 0 rgba(255,255,255,0.8);line-height:1.2;margin-top:2px;">{APP_NAME}</div>'
+    title_html = f'<div style="font-size:1.25rem;white-space:nowrap;font-weight:900;letter-spacing:0.5px;color:#3730a3 !important;text-shadow:0 1px 0 rgba(255,255,255,0.8);line-height:1.2;margin-top:2px;">{APP_NAME}</div>'
 title_col.markdown(title_html, unsafe_allow_html=True)
 if theme_col.button("☀️ Light" if DARK else "🌙 Dark", use_container_width=True, key="theme_toggle"):
     new_dark = not st.session_state.dark_mode
@@ -618,12 +618,12 @@ const vol = price.addHistogramSeries({priceScaleId: 'vol', priceFormat: {type: '
 vol.setData(D.volume);
 price.priceScale('vol').applyOptions({scaleMargins: {top: 0.82, bottom: 0}});
 candles.priceScale().applyOptions({scaleMargins: {top: 0.05, bottom: 0.2}});
-const line = (chart, l) => chart.addLineSeries({color: l.color, lineWidth: 2, title: l.name,
-  priceLineVisible: false}).setData(l.data);
+const line = (chart, l) => chart.addLineSeries({color: l.color, lineWidth: 2, title: D.labels ? l.name : '',
+  lastValueVisible: D.labels, priceLineVisible: false}).setData(l.data);
 D.mas.forEach(l => line(price, l));
 (D.levels || []).forEach(lv => candles.createPriceLine({
   price: lv.price, color: lv.color, lineWidth: 1, lineStyle: 2,
-  axisLabelVisible: true, title: lv.title
+  axisLabelVisible: D.labels, title: D.labels ? lv.title : ''
 }));
 D.rsi.forEach((l, idx) => {
   const s = rsi.addLineSeries({color: l.color, lineWidth: 2, title: l.name, priceLineVisible: false});
@@ -718,7 +718,7 @@ def draw_chart(df, mas, bars, extra_levels=()):
     c_btn_bg = "#1e293b" if DARK else "#ffffff"
     c_btn_border = "#475569" if DARK else "#cbd5e1"
     html = (CHART_HTML
-            .replace("__DATA__", json.dumps(data))
+            .replace("__DATA__", json.dumps({**data, "labels": st.session_state.get("chart_labels", False)}))
             .replace("__BG__", c_bg)
             .replace("__TEXT__", c_text)
             .replace("__SUB__", c_sub)
@@ -802,6 +802,7 @@ def render_stock_detail(sym):
         return
     per_year = {"Day": 252, "Week": 52, "Month": 12}[tf]
     bars = min(len(df), {"6M": per_year // 2, "1Y": per_year, "2Y": per_year * 2, "All": len(df)}[rng])
+    st.toggle("Price Labels", key="chart_labels")
     t1, t2 = st.columns(2)
     t1.toggle("Darvas Box", key="chart_darvas")
     t2.toggle("Pivot Levels", key="chart_pivot")
