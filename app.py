@@ -1283,6 +1283,7 @@ def render_filters():
         save_col, reset_col = st.columns(2)
         save_col.button("💾 Save filters", on_click=save_filters, type="primary", use_container_width=True)
         reset_col.button("🔄 Reset filters", on_click=reset_filters, use_container_width=True)
+        result_slot = st.empty()  # match count filter lagne ke baad bharega
         msg = st.session_state.pop("flash", None)  # agle click par apne aap hat jata hai
         if msg:
             st.success(msg)
@@ -1373,6 +1374,8 @@ def render_filters():
                         for label, lo, hi, step, fmt, key in sliders:
                             st.slider(label, lo, hi, step=step, format=fmt, key=key)
 
+    return result_slot
+
 
 def apply_filters(df):
     s = st.session_state
@@ -1429,8 +1432,7 @@ def render_scanner(payload):
     if not payload or not payload.get("stocks"):
         st.info("⏳ `latest_scan.json` not found. Run the scan workflow in GitHub Actions.")
         return
-    if st.session_state.show_filters:
-        render_filters()
+    result_slot = render_filters() if st.session_state.show_filters else None
 
     updated = payload.get("updated_at", "Latest")
     st.caption(f"🟢 Last Auto-Scan: **{updated}**")
@@ -1463,6 +1465,15 @@ def render_scanner(payload):
       <div class="metric-card m-yellow"><div class="m-label">Pocket<br>Pivots</div><div class="m-val">{pocket_pivots}</div></div>
     </div>
     """, unsafe_allow_html=True)
+
+    if result_slot is not None:
+        shown = df
+        pick = st.session_state.get("sector_pick")
+        if pick and "Sector" in df and (df["Sector"] == pick).any():
+            shown = df[df["Sector"] == pick]
+        result_slot.button(f"✅ {len(shown)} stocks match · Show results", key="show_results", type="primary",
+                           use_container_width=True, on_click=st.session_state.update,
+                           kwargs={"show_filters": False})
 
     if df.empty:
         st.warning("No stocks matched. Try relaxing the filters.")
