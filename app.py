@@ -1288,8 +1288,9 @@ def render_filters():
         },))
 
         st.radio("Setup Focus", ["All Passed", "Just Broke Out", "Basing (Near High)"], key="setup_tab", horizontal=True)
+        st.checkbox("🆕 New Today", key="only_new")
         cols = st.columns(2)
-        labels = {**{k: v[0] for k, v in FLAGS.items()}, **MA_FLAGS}
+        labels = {**{k: v[0] for k, v in FLAGS.items() if k != "only_new"}, **MA_FLAGS}
         for i, (key, label) in enumerate(labels.items()):
             cols[i % 2].checkbox(label, key=key)
         # Sliders: 75% width on left, 25% empty margin on right for safe mobile scrolling
