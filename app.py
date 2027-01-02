@@ -160,6 +160,16 @@ div[data-testid="stElementToolbar"] {{
 /* Sliders poori width, right me scroll ke liye thodi khaali jagah */
 .st-key-filter_sliders {{padding-right: 15%;}}
 
+/* Filter group cards: har group ka apna rang */
+[class*="st-key-grp_"] details {{background:{card_bg}; border:1px solid {card_border} !important; border-left:5px solid var(--grp) !important; border-radius:12px !important; box-shadow:0 2px 8px rgba(0,0,0,.08);}}
+[class*="st-key-grp_"] summary p {{font-weight:700 !important;}}
+.st-key-grp_0 {{--grp:#f97316;}}
+.st-key-grp_1 {{--grp:#22c55e;}}
+.st-key-grp_2 {{--grp:#ec4899;}}
+.st-key-grp_3 {{--grp:#6366f1;}}
+/* Preset button ke naam poore dikhen */
+.stButton > button p, .stButton > button div {{white-space: normal !important; overflow: visible !important; text-overflow: clip !important; line-height: 1.2;}}
+
 /* 4-card single row grid (works on mobile + desktop) */
 .metrics-row {{
   display: grid;
@@ -373,7 +383,7 @@ def save_setup(i):
     name = st.session_state.get(f"setup_name_{i}", "").strip() or f"Setup {i + 1}"
     st.session_state.setups[i] = {"name": name, "data": {k: st.session_state[k] for k in DEFAULTS}}
     persist({})
-    st.toast(f"✅ {name} saved")
+    st.session_state.flash = f"✅ {name} saved"
 
 
 def load_setup(i):
@@ -401,7 +411,7 @@ def render_setups():
 
 def save_filters():
     persist({k: st.session_state[k] for k in DEFAULTS}, replace=True)
-    st.toast("✅ Filters saved (they stay until you reset them)")
+    st.session_state.flash = "✅ Filters saved (they stay until you reset them)"
 
 
 KEEP_ON_RESET = ("min_mcap", "max_mcap")  # market cap sirf user khud badle
@@ -410,7 +420,7 @@ KEEP_ON_RESET = ("min_mcap", "max_mcap")  # market cap sirf user khud badle
 def reset_filters():
     st.session_state.update({k: v for k, v in DEFAULTS.items() if k not in KEEP_ON_RESET})
     persist({k: st.session_state[k] for k in KEEP_ON_RESET}, replace=True)
-    st.toast("🔄 Filters reset")
+    st.session_state.flash = "🔄 Filters reset"
 
 
 def sync_saved_filters():
@@ -1268,6 +1278,9 @@ def render_filters():
         save_col, reset_col = st.columns(2)
         save_col.button("💾 Save filters", on_click=save_filters, type="primary", use_container_width=True)
         reset_col.button("🔄 Reset filters", on_click=reset_filters, use_container_width=True)
+        msg = st.session_state.pop("flash", None)  # agle click par apne aap hat jata hai
+        if msg:
+            st.success(msg)
 
         with st.container(border=True):
             st.markdown("#### 💰 Market Cap (₹ Cr)")
@@ -1303,14 +1316,15 @@ def render_filters():
             "🎯 Tight Pattern": ["only_vcp", "only_tight3", "only_inside_bar", "only_nr7"],
             "💪 Volume & Strength": ["only_pocket_pivot", "only_delivery", "only_rs_line", "only_d_rsi_ma"],
         }
-        for title, keys in groups.items():
+        for g, (title, keys) in enumerate(groups.items()):
             n = sum(bool(st.session_state[k]) for k in keys)
             # band heading me bhi pata chale ki kitne filter lage hain
-            with st.expander(f"{title} ({n} ✓)" if n else title, expanded=n > 0):
-                for i in range(0, len(keys), 2):
-                    for col, key in zip(st.columns(2), keys[i:i + 2]):
-                        col.checkbox(labels[key], key=key,
-                                     help="Price>10>21>50>200" if key == "only_ema_stack" else None)
+            with st.container(key=f"grp_{g}"):
+                with st.expander(f"{title} ({n} ✓)" if n else title, expanded=n > 0):
+                    for i in range(0, len(keys), 2):
+                        for col, key in zip(st.columns(2), keys[i:i + 2]):
+                            col.checkbox(labels[key], key=key,
+                                         help="Price>10>21>50>200" if key == "only_ema_stack" else None)
         # Sliders: right side ki khaali jagah CSS (.st-key-filter_sliders) se aati hai
         with st.container(key="filter_sliders"):
             for label, min_val, max_val, step, key in [
