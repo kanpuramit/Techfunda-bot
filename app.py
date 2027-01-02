@@ -322,7 +322,7 @@ FLAGS = {
     "only_rs_line": ("RS Line New High", "is_rs_line_high"),
     "only_delivery": ("Delivery ≥ 50%", "is_high_delivery"),
 }
-MA_FLAGS = {"only_ema_stack": "EMA Stack (Price>10>21>50>200)", "only_above_all_ma": "Above All EMAs"}
+MA_FLAGS = {"only_ema_stack": "EMA Stack", "only_above_all_ma": "Above All EMAs"}
 DEFAULTS.update({k: False for k in [*FLAGS, *MA_FLAGS]})
 
 for k, v in DEFAULTS.items():
@@ -1304,10 +1304,13 @@ def render_filters():
             "💪 Volume & Strength": ["only_pocket_pivot", "only_delivery", "only_rs_line", "only_d_rsi_ma"],
         }
         for title, keys in groups.items():
-            st.markdown(f"**{title}**")
-            for i in range(0, len(keys), 2):
-                for col, key in zip(st.columns(2), keys[i:i + 2]):
-                    col.checkbox(labels[key], key=key)
+            n = sum(bool(st.session_state[k]) for k in keys)
+            # band heading me bhi pata chale ki kitne filter lage hain
+            with st.expander(f"{title} ({n} ✓)" if n else title, expanded=n > 0):
+                for i in range(0, len(keys), 2):
+                    for col, key in zip(st.columns(2), keys[i:i + 2]):
+                        col.checkbox(labels[key], key=key,
+                                     help="Price>10>21>50>200" if key == "only_ema_stack" else None)
         # Sliders: right side ki khaali jagah CSS (.st-key-filter_sliders) se aati hai
         with st.container(key="filter_sliders"):
             for label, min_val, max_val, step, key in [
