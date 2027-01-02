@@ -20,7 +20,6 @@ st.set_page_config(page_title=APP_NAME, page_icon="logo.png" if os.path.exists("
 if "dark_mode" not in st.session_state:
     qp_theme = st.query_params.get("theme", "")
     st.session_state.dark_mode = qp_theme in ("dark", "midnight")
-    st.session_state.midnight = (qp_theme == "midnight")
 
 THEME_STORE_JS = """
 export default function ({ data, setStateValue }) {
@@ -43,16 +42,15 @@ def sync_theme():
     if res.stored is None or st.session_state.get("theme_loaded"):
         return
     st.session_state.theme_loaded = True
-    if res.stored in ("dark", "light", "midnight"):
-        saved = (res.stored != "light", res.stored == "midnight")
-        if (st.session_state.dark_mode, st.session_state.get("midnight", False)) != saved:
-            st.session_state.dark_mode, st.session_state.midnight = saved
+    if res.stored in ("dark", "light", "midnight"):  # purana midnight = dark
+        saved_dark = (res.stored != "light")
+        if st.session_state.dark_mode != saved_dark:
+            st.session_state.dark_mode = saved_dark
             st.query_params["theme"] = res.stored
             st.rerun()
 
 sync_theme()
 DARK = st.session_state.dark_mode
-MIDNIGHT = DARK and st.session_state.get("midnight", False)  # dark ka neela roop
 
 if DARK:
     bg = "linear-gradient(160deg,#0b1120 0%,#111827 55%,#1e1b4b 100%)"
@@ -80,11 +78,6 @@ else:
     m_blue, m_green, m_red, m_yellow = "#e0f2fe", "#dcfce7", "#ffe4e6", "#fef3c7"
     m_label_clr, m_val_clr = "#334155", "#0f172a"
     title_clr = "#4338ca"
-
-if MIDNIGHT:
-    bg = "linear-gradient(160deg,#050b24 0%,#0a1a44 55%,#0b2559 100%)"
-    card_bg = btn_bg = select_bg = "#102454"
-    card_border, btn_border = "#27407a", "#35538f"
 
 st.markdown(f"""
 <style>
@@ -122,7 +115,10 @@ div[data-testid="stDataFrame"]::after {{
   mix-blend-mode: {"screen" if DARK else "multiply"}; z-index: 3;
 }}
 /* Dark/Light button chhota, right side me */
-.st-key-theme_toggle {{ display: flex; justify-content: flex-end; }}
+/* title wali line: title ko poori jagah, button bilkul right me */
+div[data-testid="stHorizontalBlock"]:has(.st-key-theme_toggle) {{ align-items: center; }}
+div[data-testid="stHorizontalBlock"]:has(.st-key-theme_toggle) > div:first-child {{ flex: 1 1 auto !important; }}
+div[data-testid="stHorizontalBlock"]:has(.st-key-theme_toggle) > div:last-child {{ flex: 0 0 auto !important; width: auto !important; margin-left: auto; }}
 .st-key-theme_toggle button {{ width: auto !important; min-height: 30px !important; padding: 2px 12px !important; }}
 .st-key-theme_toggle button p {{ font-size: 0.75rem !important; }}
 /* Shift the floating dataframe toolbar (eye, download, search, fullscreen) above the table so it never overlaps the header */
@@ -203,19 +199,15 @@ footer {{visibility: hidden;}}
 
 title_col, theme_col = st.columns([6.5, 1.8])
 if DARK:
-    title_html = f'<div style="font-size:min(1.25rem,4.4vw);white-space:nowrap;font-weight:900;letter-spacing:0.5px;color:#38bdf8 !important;text-shadow:0 0 12px rgba(56,189,248,0.45);line-height:1.2;margin-top:2px;">{APP_NAME}</div>'
+    title_html = f'<div style="font-size:min(1.75rem,6.2vw);white-space:nowrap;font-weight:900;letter-spacing:0.5px;color:#38bdf8 !important;text-shadow:0 0 12px rgba(56,189,248,0.45);line-height:1.2;margin-top:2px;">{APP_NAME}</div>'
 else:
-    title_html = f'<div style="font-size:min(1.25rem,4.4vw);white-space:nowrap;font-weight:900;letter-spacing:0.5px;color:#3730a3 !important;text-shadow:0 1px 0 rgba(255,255,255,0.8);line-height:1.2;margin-top:2px;">{APP_NAME}</div>'
+    title_html = f'<div style="font-size:min(1.75rem,6.2vw);white-space:nowrap;font-weight:900;letter-spacing:0.5px;color:#3730a3 !important;text-shadow:0 1px 0 rgba(255,255,255,0.8);line-height:1.2;margin-top:2px;">{APP_NAME}</div>'
 title_col.markdown(title_html, unsafe_allow_html=True)
-# Light -> Dark -> Midnight -> Light (button par agla theme likha hai)
-current = "midnight" if MIDNIGHT else "dark" if DARK else "light"
-next_theme, next_label = {"light": ("dark", "🌙 Dark"), "dark": ("midnight", "🌌 Midnight"),
-                          "midnight": ("light", "☀️ Light")}[current]
-if theme_col.button(next_label, use_container_width=True, key="theme_toggle"):
-    st.session_state.dark_mode = next_theme != "light"
-    st.session_state.midnight = next_theme == "midnight"
-    st.session_state.theme_save_val = next_theme
-    st.query_params["theme"] = next_theme
+if theme_col.button("☀️ Light" if DARK else "🌙 Dark", key="theme_toggle"):
+    st.session_state.dark_mode = not DARK
+    theme_str = "light" if DARK else "dark"
+    st.session_state.theme_save_val = theme_str
+    st.query_params["theme"] = theme_str
     st.rerun()
 st.caption("All-NSE Technical Breakout • Pro Candlestick Charts • Sector Strength • v4")
 
@@ -725,11 +717,11 @@ def draw_chart(df, mas, bars, extra_levels=()):
         "rs": [{"name": "RS", "color": "#7c3aed", "width": 2, "data": series("RS_LINE")},
                {"name": "50MA", "color": "#94a3b8", "width": 1, "data": series("RS_MA")}],
     }
-    c_bg = "#0a1633" if MIDNIGHT else "#0f172a" if DARK else "#ffffff"
+    c_bg = "#0f172a" if DARK else "#ffffff"
     c_text = "#f8fafc" if DARK else "#0f172a"
     c_sub = "#94a3b8" if DARK else "#475569"
-    c_grid = "#182a55" if MIDNIGHT else "#1e293b" if DARK else "#f1f5f9"
-    c_btn_bg = "#102454" if MIDNIGHT else "#1e293b" if DARK else "#ffffff"
+    c_grid = "#1e293b" if DARK else "#f1f5f9"
+    c_btn_bg = "#1e293b" if DARK else "#ffffff"
     c_btn_border = "#475569" if DARK else "#cbd5e1"
     html = (CHART_HTML
             .replace("__DATA__", json.dumps({**data, "labels": st.session_state.get("chart_labels", False)}))
