@@ -1105,16 +1105,16 @@ def render_breadth():
         share = pct[f"dma{n}"]
         change = ""
         if prev.get("total") and prev.get(f"dma{n}") is not None:
-            diff = round(share) - round(prev[f"dma{n}"] / prev["total"] * 100)
+            diff = round(share - prev[f"dma{n}"] / prev["total"] * 100, 1)
             arrow, clr = ("▲", "#16a34a") if diff > 0 else ("▼", "#dc2626") if diff < 0 else ("●", subtext)
-            change = f'<span style="color:{clr};font-size:12px;font-weight:700"> {arrow}{abs(diff)}</span>'
+            change = f'<span style="color:{clr};font-size:12px;font-weight:700"> {arrow}{abs(diff):.1f}</span>'
         cards.append(
             f'<div class="stock-card" style="margin:0"><b>{n} DMA</b>'
             f'<div style="font-size:22px;font-weight:800">{share:.0f}%{change}</div>'
             f'<div style="font-size:12px">🟢 Above <b>{above}</b><br>🔴 Below <b>{total - above}</b></div>'
             f'<div style="background:#fecaca;border-radius:6px;height:8px;margin-top:6px">'
             f'<div style="width:{share:.1f}%;background:#4ade80;border-radius:6px;height:8px"></div></div></div>')
-    st.markdown('<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">'
+    st.markdown('<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:22px">'
                 + "".join(cards) + "</div>", unsafe_allow_html=True)
     if prev:
         st.caption("▲▼ = change in percentage points from the previous day.")
@@ -1123,23 +1123,23 @@ def render_breadth():
 
     hist = pd.DataFrame(payload.get("history", [])).tail(22)  # 1 mahina (trading days)
     if len(hist) > 1:
-        st.subheader("📈 Breadth History")
+        st.markdown('<div style="font-size:18px;font-weight:800;margin:8px 0">📈 Breadth History</div>', unsafe_allow_html=True)
         days = pd.to_datetime(hist["date"]).dt.strftime("%d %b")
         clr = "#f8fafc" if DARK else "#0f172a"
         fig = go.Figure([go.Scatter(x=days, y=(hist[f"dma{n}"] / hist["total"] * 100).round(1),
-                                    name=f"Above {n} DMA (%)", mode="lines+markers") for n in (20, 50, 200)])
+                                    name=f"{n} DMA", mode="lines+markers") for n in (20, 50, 200)])
         fig.update_layout(height=320, font=dict(color=clr), paper_bgcolor="rgba(0,0,0,0)",
                           plot_bgcolor="rgba(0,0,0,0)", hovermode=False,
                           hoverlabel=dict(bgcolor="#1e293b" if DARK else "#ffffff", font_color=clr),
-                          legend=dict(orientation="h", y=1.15, x=0, font=dict(color=clr)),
-                          margin=dict(l=10, r=10, t=50, b=10))
+                          legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0, font=dict(color=clr)),
+                          margin=dict(l=45, r=25, t=40, b=40))
         fig.update_xaxes(type="category", tickfont=dict(color=clr), fixedrange=True, nticks=6)
-        fig.update_yaxes(tickfont=dict(color=clr), ticksuffix="%", fixedrange=True,
+        fig.update_yaxes(tickfont=dict(color=clr), ticksuffix="%", fixedrange=True, automargin=True,
                          gridcolor="rgba(148,163,184,0.25)")
         st.plotly_chart(fig, use_container_width=True, theme=None, config={"staticPlot": True})
         st.caption("Percentage of stocks above their 20 / 50 / 200 DMA. A higher line means more stocks are strong.")
 
-    st.subheader("🤝 Bulk / Block Deals")
+    st.markdown('<div style="font-size:18px;font-weight:800;margin:8px 0">🤝 Bulk / Block Deals</div>', unsafe_allow_html=True)
     if st.button("📄 View Bulk / Block Deals →", use_container_width=True):
         st.session_state.show_deals = True
         st.rerun()
