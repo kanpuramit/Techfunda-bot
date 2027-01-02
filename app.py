@@ -85,7 +85,7 @@ st.markdown(f"""
 .block-container {{padding-top: 3.1rem !important; padding-bottom: 1rem !important; max-width: 100%;}}
 div[data-testid="stVerticalBlock"] {{gap: 0.4rem !important;}}
 .stApp {{background:{bg}; color:{text};}}
-header[data-testid="stHeader"] {{background:{"#0b1120" if DARK else "#eef6ff"}; height: 2.6rem;}}
+header[data-testid="stHeader"] {{background:transparent; height: 2.6rem;}}
 h1,h2,h3,label,p,.stCaption,div[data-testid="stMetricValue"],div[data-testid="stMetricLabel"] {{color:{text} !important;}}
 h1 {{color:{title_clr} !important; padding: 0 !important; margin: 0 !important; font-size: 1.6rem !important;}}
 .stCaption {{margin-top: -0.2rem !important; margin-bottom: 0.2rem !important; color:{subtext} !important;}}
@@ -173,17 +173,8 @@ div[data-testid="stElementToolbar"] {{
 /* Preset button ke naam poore dikhen */
 .stButton > button p, .stButton > button div {{white-space: normal !important; overflow: visible !important; text-overflow: clip !important; line-height: 1.2;}}
 
-.st-key-filter_panel h3 {{font-size:1.15rem !important; padding:0 !important;}}
 .st-key-grp_mc {{--grp:#14b8a6;}}
-/* Setup Focus: ek line me 3 toggle button */
-.st-key-setup_tab div[role="radiogroup"] {{flex-wrap:nowrap !important; gap:6px !important; width:100%;}}
-.st-key-setup_tab div[role="radiogroup"] > label {{flex:1 1 0; justify-content:center; margin:0 !important; padding:6px 4px !important; border:1px solid {btn_border}; border-radius:8px; background:{btn_bg};}}
-.st-key-setup_tab div[role="radiogroup"] > label > div:first-child {{display:none;}}
-.st-key-setup_tab div[role="radiogroup"] > label p {{white-space:nowrap; font-size:0.85rem !important;}}
-.st-key-setup_tab div[role="radiogroup"] > label:has(input:checked) {{background:linear-gradient(90deg,#6366f1,#0ea5e9); border-color:transparent;}}
-.st-key-setup_tab div[role="radiogroup"] > label:has(input:checked) p {{color:#fff !important;}}
-.st-key-setup_tab, .st-key-setup_tab div[data-testid="stRadio"] {{width:100% !important;}}
-
+.st-key-grp_setups {{--grp:#f59e0b;}}
 /* 4-card single row grid (works on mobile + desktop) */
 .metrics-row {{
   display: grid;
@@ -1288,7 +1279,7 @@ def render_sectors():
 
 def render_filters():
     with st.container(key="filter_panel"):
-        st.subheader("🎛️ Custom Filters")
+        st.markdown('<div style="font-size:18px;font-weight:800;line-height:1.6;margin-bottom:8px">🎛️ Custom Filters</div>', unsafe_allow_html=True)
         save_col, reset_col = st.columns(2)
         save_col.button("💾 Save filters", on_click=save_filters, type="primary", use_container_width=True)
         reset_col.button("🔄 Reset filters", on_click=reset_filters, use_container_width=True)
@@ -1311,7 +1302,8 @@ def render_filters():
                 mc2.number_input("Maximum", min_value=0.0, step=500.0, format="%.0f", key="max_mcap")
                 st.caption("0 means no limit. Reset does not change these values.")
 
-        render_setups()
+        with st.container(key="grp_setups"):
+            render_setups()
 
         def set_preset(updates):
             st.session_state.update({k: v for k, v in DEFAULTS.items() if k not in KEEP_ON_RESET})
@@ -1328,8 +1320,12 @@ def render_filters():
             "only_vcp": True, "only_rs_line": True, "only_above_21ema": True, "min_rs_rating": 70
         },))
 
-        st.radio("Setup Focus", ["All Passed", "Just Broke Out", "Basing (Near High)"], key="setup_tab", horizontal=True,
-                 format_func=lambda v: {"All Passed": "All", "Just Broke Out": "Broke Out", "Basing (Near High)": "Basing"}[v])
+        st.caption("Setup Focus")
+        focus = [("All", "All Passed"), ("Broke Out", "Just Broke Out"), ("Basing", "Basing (Near High)")]
+        for col, (text, value) in zip(st.columns(3), focus):
+            col.button(text, key=f"focus_{text}", use_container_width=True,
+                       type="primary" if st.session_state.setup_tab == value else "secondary",
+                       on_click=st.session_state.update, kwargs={"setup_tab": value})
         st.checkbox("🆕 New Today", key="only_new")
         labels = {**{k: v[0] for k, v in FLAGS.items() if k != "only_new"}, **MA_FLAGS}
         groups = {
@@ -1349,7 +1345,7 @@ def render_filters():
                             col.checkbox(labels[key], key=key,
                                          help="Price>10>21>50>200" if key == "only_ema_stack" else None)
         slider_groups = [
-            ("💰 Price & Returns", [
+            ("🏷️ Price & Returns", [
                 ("Near 52-week high (Within %)", 1.0, 100.0, 0.5, "%.1f%%", "near_52w_pct"),
                 ("Min 1D Change (%)", -10.0, 15.0, 0.5, "%.1f%%", "min_1d_chg"),
                 ("Min Gap Up (%)", -10.0, 10.0, 0.5, "%.1f%%", "min_gap_pct"),
