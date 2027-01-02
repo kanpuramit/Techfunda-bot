@@ -157,8 +157,8 @@ div[data-testid="stElementToolbar"] {{
 /* Filter checkbox ke lambe naam kate nahi, agli line me aayen */
 .stCheckbox label p, .stCheckbox label div {{white-space: normal !important; overflow: visible !important; text-overflow: clip !important;}}
 .stCheckbox label {{align-items: flex-start !important;}}
-/* Sliders poori width, right me scroll ke liye thodi khaali jagah */
-.st-key-filter_sliders {{padding-right: 15%;}}
+/* Slider card ke andar: barabar jagah, right me scroll ke liye khaali jagah */
+.st-key-filter_sliders div[data-testid="stSlider"] {{padding: 0 12% 14px 0;}}
 
 /* Filter group cards: har group ka apna rang */
 [class*="st-key-grp_"] details {{background:{card_bg}; border:1px solid {card_border} !important; border-left:5px solid var(--grp) !important; border-radius:12px !important; box-shadow:0 2px 8px rgba(0,0,0,.08);}}
@@ -167,6 +167,9 @@ div[data-testid="stElementToolbar"] {{
 .st-key-grp_1 {{--grp:#22c55e;}}
 .st-key-grp_2 {{--grp:#ec4899;}}
 .st-key-grp_3 {{--grp:#6366f1;}}
+.st-key-grp_4 {{--grp:#eab308;}}
+.st-key-grp_5 {{--grp:#06b6d4;}}
+.st-key-grp_6 {{--grp:#ef4444;}}
 /* Preset button ke naam poore dikhen */
 .stButton > button p, .stButton > button div {{white-space: normal !important; overflow: visible !important; text-overflow: clip !important; line-height: 1.2;}}
 
@@ -1325,24 +1328,34 @@ def render_filters():
                         for col, key in zip(st.columns(2), keys[i:i + 2]):
                             col.checkbox(labels[key], key=key,
                                          help="Price>10>21>50>200" if key == "only_ema_stack" else None)
-        # Sliders: right side ki khaali jagah CSS (.st-key-filter_sliders) se aati hai
+        slider_groups = [
+            ("💰 Price & Returns", [
+                ("Near 52-week high (Within %)", 1.0, 100.0, 0.5, "%.1f%%", "near_52w_pct"),
+                ("Min 1D Change (%)", -10.0, 15.0, 0.5, "%.1f%%", "min_1d_chg"),
+                ("Min Gap Up (%)", -10.0, 10.0, 0.5, "%.1f%%", "min_gap_pct"),
+                ("Min 1M Return (%)", -20.0, 50.0, 1.0, "%.0f%%", "min_1m_ret"),
+                ("% From 50MA Range", -15.0, 50.0, 1.0, "%.0f%%", "from_50ma_range"),
+            ]),
+            ("📊 Volume & Liquidity", [
+                ("Volume (Daily vs 20D Avg)", 0.0, 5.0, 0.1, "%.1fx", "min_daily_vol"),
+                ("Min Avg Turnover (₹ Cr)", 0.0, 100.0, 1.0, "₹%.0f Cr", "min_turnover"),
+            ]),
+            ("⚡ Strength & RSI", [
+                ("Min RS Rating", 1, 100, 1, "%d", "min_rs_rating"),
+                ("Daily RSI Range", 0.0, 100.0, 1.0, "%.0f", "d_rsi_range"),
+                ("Weekly RSI Range", 0.0, 100.0, 1.0, "%.0f", "w_rsi_range"),
+            ]),
+        ]
         with st.container(key="filter_sliders"):
-            for label, min_val, max_val, step, key in [
-                ("Min RS Rating", 1, 100, 1, "min_rs_rating"),
-                ("Near 52-week high (Within %)", 1.0, 100.0, 0.5, "near_52w_pct"),
-                ("Volume (Daily vs 20D Avg)", 0.0, 5.0, 0.1, "min_daily_vol"),
-                ("Min Avg Turnover (₹ Cr)", 0.0, 100.0, 1.0, "min_turnover"),
-                ("Min 1D Change (%)", -10.0, 15.0, 0.5, "min_1d_chg"),
-                ("Min Gap Up (%)", -10.0, 10.0, 0.5, "min_gap_pct"),
-                ("Min 1M Return (%)", -20.0, 50.0, 1.0, "min_1m_ret"),
-                ("% From 50MA Range", -15.0, 50.0, 1.0, "from_50ma_range"),
-                ("Daily RSI Range", 0.0, 100.0, 1.0, "d_rsi_range"),
-                ("Weekly RSI Range", 0.0, 100.0, 1.0, "w_rsi_range"),
-            ]:
-                if key == "min_rs_rating":
-                    st.slider(label, int(min_val), int(max_val), step=int(step), key=key)
-                else:
-                    st.slider(label, float(min_val), float(max_val), step=float(step), key=key)
+            for g, (title, sliders) in enumerate(slider_groups, start=len(groups)):
+                n = 0
+                for *_, key in sliders:
+                    value, default = st.session_state[key], DEFAULTS[key]
+                    n += (tuple(value) != tuple(default)) if isinstance(default, tuple) else (value != default)
+                with st.container(key=f"grp_{g}"):
+                    with st.expander(f"{title} ({n} ✓)" if n else title, expanded=n > 0):
+                        for label, lo, hi, step, fmt, key in sliders:
+                            st.slider(label, lo, hi, step=step, format=fmt, key=key)
 
 
 def apply_filters(df):
