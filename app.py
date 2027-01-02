@@ -1072,7 +1072,7 @@ def render_breadth():
              (75, 100, "🤑 Extreme Greed", "#4ade80")]
     mood = next(name for lo, hi, name, _ in zones if score < hi or hi == 100)
 
-    st.subheader(f"Fear & Greed: {mood}")
+    st.markdown(f'<div style="font-size:18px;font-weight:800">Fear & Greed: {mood}</div>', unsafe_allow_html=True)
     gauge_txt = "#f8fafc" if DARK else "#0f172a"
     gauge_bar = "#38bdf8" if DARK else "#312e81"
     gauge = go.Figure(go.Indicator(
@@ -1086,24 +1086,38 @@ def render_breadth():
         },
     ))
     gauge.update_layout(
-        height=250,
-        margin=dict(l=30, r=30, t=30, b=10),
+        height=190,
+        margin=dict(l=30, r=30, t=25, b=0),
         paper_bgcolor="rgba(0,0,0,0)",
         font={"color": gauge_txt},
     )
     st.plotly_chart(gauge, use_container_width=True, config={"staticPlot": True})
+    st.caption("0 = Extreme Fear, 100 = Extreme Greed. Average of: % stocks above 20, 50 and 200 DMA, "
+               "share of advancing stocks, and share of 52W highs (vs lows).")
     st.caption(f"This is the app's own indicator. Scan: {payload.get('updated_at', '')}")
 
-    st.subheader("📊 Market Breadth")
+    st.markdown('<div style="font-size:18px;font-weight:800;margin:8px 0">📊 Market Breadth</div>', unsafe_allow_html=True)
+    past = payload.get("history", [])
+    prev = past[-2] if len(past) > 1 else {}  # aakhri entry aaj ki hai, usse pehle wali pichhla din
+    cards = []
     for n in (20, 50, 100, 200):
         above = b[f"dma{n}"]
         share = pct[f"dma{n}"]
-        st.markdown(f"""
-        <div class="stock-card"><b>{n} DMA</b>
-          <div style="font-size:13px">🟢 Above <b>{above}</b> ({share:.0f}%) • 🔴 Below/equal <b>{total - above}</b> ({100 - share:.0f}%)</div>
-          <div style="background:#fecaca;border-radius:6px;height:9px">
-            <div style="width:{share:.1f}%;background:#4ade80;border-radius:6px;height:9px"></div></div>
-        </div>""", unsafe_allow_html=True)
+        change = ""
+        if prev.get("total") and prev.get(f"dma{n}") is not None:
+            diff = round(share) - round(prev[f"dma{n}"] / prev["total"] * 100)
+            arrow, clr = ("▲", "#16a34a") if diff > 0 else ("▼", "#dc2626") if diff < 0 else ("●", subtext)
+            change = f'<span style="color:{clr};font-size:12px;font-weight:700"> {arrow}{abs(diff)}</span>'
+        cards.append(
+            f'<div class="stock-card" style="margin:0"><b>{n} DMA</b>'
+            f'<div style="font-size:22px;font-weight:800">{share:.0f}%{change}</div>'
+            f'<div style="font-size:12px">🟢 Above <b>{above}</b><br>🔴 Below <b>{total - above}</b></div>'
+            f'<div style="background:#fecaca;border-radius:6px;height:8px;margin-top:6px">'
+            f'<div style="width:{share:.1f}%;background:#4ade80;border-radius:6px;height:8px"></div></div></div>')
+    st.markdown('<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">'
+                + "".join(cards) + "</div>", unsafe_allow_html=True)
+    if prev:
+        st.caption("▲▼ = change in percentage points from the previous day.")
     st.markdown(f"Advance **{b['advance']}** • Decline **{b['decline']}** • "
                 f"52W High **{b['new_high']}** • 52W Low **{b['new_low']}**")
 
